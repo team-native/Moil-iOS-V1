@@ -85,6 +85,7 @@ struct CreateGroupView: View {
                     imagePath: draft.requestImagePath,
                     using: sessionStore.service()
                 )
+                await sessionStore.adoptGroupProfilePhoto(draft.requestImagePath)
                 didCreateGroup = true
             } catch {
                 errorMessage = error.userFacingMessage

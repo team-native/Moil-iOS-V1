@@ -57,11 +57,12 @@ struct MoilTabBar: View {
                 .font(.system(size: 21, weight: .regular))
                 .frame(maxWidth: .infinity)
                 .foregroundStyle(selected == tab ? MoilColor.primary : style.unselectedColor)
-                .symbolEffect(.bounce, value: selected == tab)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(MoilPressableStyle(scale: 0.9))
-        .animation(MoilMotion.quick, value: selected)
+        // 탭 전환은 화면 전체가 바뀌므로 아이콘은 색만 바로 바꿉니다.
+        // 눌림·바운스 효과를 겹치면 누를 때마다 탭바가 반짝이는 것처럼 보입니다.
+        .buttonStyle(MoilPressableStyle(scale: 1))
+        .transaction { $0.animation = nil }
         .accessibilityLabel(accessibilityLabel(for: tab))
     }
 

@@ -92,14 +92,15 @@ struct MoilFieldSurface: ViewModifier {
     }
 }
 
-/// 누르는 동안 살짝 줄어들고 흐려지는 버튼 스타일입니다. 손을 떼면 부드럽게 돌아옵니다.
+/// 누르는 동안 살짝 줄어드는 버튼 스타일입니다. 손을 떼면 부드럽게 돌아옵니다.
+/// 투명도는 바꾸지 않습니다. 누를 때마다 흐려졌다 돌아오면 화면이 반짝이는 것처럼 보입니다.
 struct MoilPressableStyle: ButtonStyle {
     var scale: CGFloat = 0.97
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .contentShape(Rectangle())
             .scaleEffect(configuration.isPressed ? scale : 1)
-            .opacity(configuration.isPressed ? 0.75 : 1)
             .animation(.snappy(duration: 0.18), value: configuration.isPressed)
     }
 }

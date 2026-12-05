@@ -109,6 +109,7 @@ struct GroupJoinProfileView: View {
                     imagePath: draft.requestImagePath,
                     using: sessionStore.service()
                 )
+                await sessionStore.adoptGroupProfilePhoto(draft.requestImagePath)
                 onComplete()
             } catch {
                 errorMessage = error.userFacingMessage
