@@ -637,6 +637,7 @@ struct CalendarView: View {
 
     private func calendarDay(_ day: Int, month: Date, events: [CalendarEvent]) -> some View {
         let isSelected = selectedDay == day && calendar.isDate(selectedDayMonth, equalTo: month, toGranularity: .month)
+        let isToday = calendar.isDateInToday(calendar.date(bySetting: .day, value: day, of: firstDay(of: month)) ?? firstDay(of: month))
         let hiddenEventCount = max(events.count - maxVisibleEventsPerDay, 0)
         return Button {
             scheduleDraftDay = day
@@ -650,12 +651,19 @@ struct CalendarView: View {
             }
         } label: {
             VStack(alignment: .center, spacing: 8) {
+                // 오늘은 선택 여부와 상관없이 항상 채운 동그라미로 표시하고,
+                // 다른 날을 고르면 그 날에는 테두리 동그라미만 그려 오늘 표시가 사라지지 않게 합니다.
                 Text("\(day)")
-                    .font(MoilTypography.regular(15))
-                    .foregroundStyle(isSelected ? Color.white : dayNumberColor(day: day, month: month))
+                    .font(isToday ? MoilTypography.bold(15) : MoilTypography.regular(15))
+                    .foregroundStyle(isToday ? Color.white : dayNumberColor(day: day, month: month))
                     .frame(width: 32, height: 32, alignment: .center)
-                    .background(isSelected ? MoilColor.primary : .clear)
+                    .background(isToday ? MoilColor.primary : .clear)
                     .clipShape(Circle())
+                    .overlay {
+                        if isSelected && !isToday {
+                            Circle().strokeBorder(MoilColor.primary, lineWidth: 1.5)
+                        }
+                    }
                 // 일정 칩끼리 너무 붙어 있으면 서로 구분이 어려워, 칩 사이를 조금 띄웁니다.
                 VStack(spacing: 4) {
                     ForEach(events.prefix(maxVisibleEventsPerDay)) { event in
