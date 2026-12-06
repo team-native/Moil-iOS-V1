@@ -441,8 +441,7 @@ private struct AdministratorTransferEditor: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 12)
             .frame(maxWidth: 320)
-            .background(MoilColor.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 18))
+            .moilFloatingCard(cornerRadius: 18)
             .padding(.horizontal, 32)
         }
     }
@@ -490,7 +489,8 @@ private struct LeaveGroupConfirmation: View {
         }
         .padding(18)
         .frame(width: 260)
-        .background(MoilColor.surface)
+        .background(MoilColor.sheetBackground)
+        .presentationBackground(MoilColor.sheetBackground)
     }
 }
 
@@ -567,6 +567,7 @@ private struct PermissionEditorView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         .frame(maxHeight: .infinity, alignment: .top)
         .presentationDetents([.height(contentHeight)])
+        .moilSheetBackground()
     }
 }
 

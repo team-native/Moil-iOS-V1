@@ -11,8 +11,10 @@ enum MoilColor {
     static let background = Color("Background")
     static let systemBackground = Color("MoilSystemBackground")
     static let surface = Color("Surface")
-    /// 팝업(시트) 안 입력칸 배경입니다. 다크모드에서는 팝업 배경(surface)이 검정이라
-    /// 입력칸이 묻히지 않도록 한 단계 밝은 회색을 씁니다. 라이트모드는 surface와 같습니다.
+    /// 팝업(시트) 배경입니다. 본 화면(라이트 흰색, 다크 검정)과 한 단계 다른 색을 써서
+    /// 팝업이 떠 있다는 게 바로 보이게 합니다.
+    static let sheetBackground = Color("SheetBackground")
+    /// 팝업(시트) 안 입력칸 배경입니다. 팝업 배경보다 한 단계 밝아 입력칸이 묻히지 않습니다.
     static let popupField = Color("PopupField")
     static let fieldBackground = Color("FieldBackground")
     static let textPrimary = Color("TextPrimary")
@@ -116,6 +118,21 @@ enum MoilMotion {
 }
 
 extension View {
+    /// 팝업(시트) 화면 공통 배경입니다. 본 화면과 다른 색을 깔고 모서리를 둥글게 해 구분되게 합니다.
+    func moilSheetBackground() -> some View {
+        background(MoilColor.sheetBackground.ignoresSafeArea())
+            .presentationBackground(MoilColor.sheetBackground)
+            .presentationCornerRadius(28)
+    }
+
+    /// 화면 위에 떠 있는 작은 카드(드롭다운·확인 창)의 배경과 그림자입니다.
+    func moilFloatingCard(cornerRadius: CGFloat = 14) -> some View {
+        background(MoilColor.sheetBackground)
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+            .overlay { RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(MoilColor.textTertiary.opacity(0.25), lineWidth: 1) }
+            .shadow(color: .black.opacity(0.22), radius: 18, y: 8)
+    }
+
     func moilField(background: Color = MoilColor.fieldBackground) -> some View {
         modifier(MoilFieldStyle(background: background))
     }

@@ -83,7 +83,13 @@ struct EditMemberProfileView: View {
                 .padding(.horizontal, MoilSheetHeader.horizontalPadding)
                 .padding(.bottom, 12)
         }
-        .background(MoilColor.background.ignoresSafeArea())
+        .moilSheetBackground()
+        .task {
+            // 그룹 프로필은 기본 프로필과 같은 색이므로, "현재" 칸에는 기본 프로필 모습(사진이면 사진)을 보여줍니다.
+            guard !isAccount, let profile = sessionStore.accountProfile,
+                  profile.defaultColorId?.uppercased() == draft.currentColorId else { return }
+            draft.setCurrent(colorId: profile.defaultColorId, imagePath: profile.defaultImagePath)
+        }
         .onChange(of: draft.pickerItem) { _, item in
             guard let item else { return }
             Task {

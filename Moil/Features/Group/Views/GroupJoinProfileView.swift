@@ -118,6 +118,7 @@ struct GroupJoinProfileView: View {
         guard let profile = sessionStore.accountProfile else { return }
         // 그룹 안 프로필은 색만 쓰므로, 기본 프로필이 사진이면 그 대표색을 가져옵니다.
         draft.prefill(colorId: profile.defaultColorId, imagePath: nil)
+        draft.setCurrent(colorId: profile.defaultColorId, imagePath: profile.defaultImagePath)
         let name = profile.name.trimmingCharacters(in: .whitespacesAndNewlines)
         if nickname.isEmpty, !name.isEmpty {
             nickname = String(name.prefix(10))

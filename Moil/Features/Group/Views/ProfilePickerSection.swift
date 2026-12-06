@@ -109,10 +109,36 @@ final class MoilProfileDraft: ObservableObject {
     @Published private(set) var isUploading = false
     @Published var pickerItem: PhotosPickerItem?
     private var userTouched = false
+    /// 지금 쓰고 있는 프로필입니다. 다른 색을 골랐다가도 목록 맨 앞에서 다시 고를 수 있게 남겨 둡니다.
+    @Published private(set) var currentColorId: String?
+    @Published private(set) var currentImagePath: String?
 
     init(colorId: String? = nil, imagePath: String? = nil) {
         self.colorId = colorId?.uppercased().nilIfEmpty ?? "GREEN"
         self.imagePath = imagePath?.nilIfEmpty
+        currentColorId = colorId?.uppercased().nilIfEmpty
+        currentImagePath = imagePath?.nilIfEmpty
+    }
+
+    /// 목록 맨 앞에 보여줄 "현재 프로필"을 정합니다.
+    func setCurrent(colorId: String?, imagePath: String?) {
+        currentColorId = colorId?.uppercased().nilIfEmpty
+        currentImagePath = imagePath?.nilIfEmpty
+    }
+
+    /// 지금 고른 값이 현재 프로필과 같은지 봅니다. 사진을 못 쓰는 화면에서는 색만 비교합니다.
+    func isCurrentSelected(includingPhoto: Bool) -> Bool {
+        guard let currentColorId, localImage == nil, colorId == currentColorId else { return false }
+        return includingPhoto ? imagePath == currentImagePath : imagePath == nil
+    }
+
+    func selectCurrent(includingPhoto: Bool) {
+        guard let currentColorId else { return }
+        userTouched = true
+        colorId = currentColorId
+        imagePath = includingPhoto ? currentImagePath : nil
+        localImage = nil
+        pickerItem = nil
     }
 
     var hasPhoto: Bool { imagePath != nil || localImage != nil }
@@ -201,10 +227,18 @@ struct ProfilePickerSection: View {
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 6)
 
+    /// 현재 프로필이 사진이 아닌 색이면 맨 앞 "현재" 칸과 겹치므로 색 목록에서는 뺍니다.
+    private var hiddenCurrentId: String? {
+        guard let id = draft.currentColorId, !allowsPhoto || draft.currentImagePath == nil else { return nil }
+        return id
+    }
+
     private var defaultIds: [String] {
-        let ids = MoilAvatarColor.selectableIds
-        guard !draft.hasPhoto, !ids.contains(draft.colorId) else { return ids }
-        return [draft.colorId] + ids
+        var ids = MoilAvatarColor.selectableIds.filter { $0 != hiddenCurrentId }
+        if !draft.hasPhoto, !ids.contains(draft.colorId), draft.colorId != hiddenCurrentId {
+            ids.insert(draft.colorId, at: 0)
+        }
+        return ids
     }
 
     var body: some View {
@@ -233,8 +267,32 @@ struct ProfilePickerSection: View {
                 .padding(.top, 28)
                 .padding(.bottom, 14)
 
-            let selectedDefaultId = draft.hasPhoto ? nil : draft.colorId
+            let isCurrentSelected = draft.isCurrentSelected(includingPhoto: allowsPhoto)
+            let selectedDefaultId = draft.hasPhoto || isCurrentSelected ? nil : draft.colorId
             LazyVGrid(columns: columns, spacing: 14) {
+                if let currentId = draft.currentColorId {
+                    Button {
+                        withAnimation(MoilMotion.standard) { draft.selectCurrent(includingPhoto: allowsPhoto) }
+                    } label: {
+                        MoilAvatar(color: MoilAvatarColor.color(for: currentId), size: 40, imagePath: draft.currentImagePath)
+                            .padding(4)
+                            .overlay { Circle().strokeBorder(MoilColor.textPrimary, lineWidth: isCurrentSelected ? 2 : 0) }
+                            .overlay(alignment: .bottom) {
+                                Text("현재")
+                                    .font(MoilTypography.bold(9))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1.5)
+                                    .background(MoilColor.primary)
+                                    .clipShape(Capsule())
+                                    .offset(y: 5)
+                            }
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("지금 쓰는 프로필")
+                    .accessibilityAddTraits(isCurrentSelected ? .isSelected : [])
+                }
                 ForEach(defaultIds, id: \.self) { id in
                     let isSelected = selectedDefaultId == id
                     Button {

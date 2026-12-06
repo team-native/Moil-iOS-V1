@@ -121,7 +121,7 @@ struct CalendarView: View {
                 VStack(spacing: 0) {
                     HStack {
                         Button {
-                            withAnimation(MoilMotion.quick) {
+                            withAnimation(MoilMotion.standard) {
                                 isGroupMenuPresented.toggle()
                             }
                         } label: {
@@ -135,11 +135,18 @@ struct CalendarView: View {
                                 Text(groupStore.selectedGroupName)
                                     .font(MoilTypography.semibold(15))
                                     .foregroundStyle(MoilColor.textPrimary)
+                                    .contentTransition(.opacity)
+                                // 메뉴가 열려 있으면 화살표를 위로 돌려 지금 펼쳐진 상태임을 보여줍니다.
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(MoilColor.textSecondary)
+                                    .rotationEffect(.degrees(isGroupMenuPresented ? 180 : 0))
                             }
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(MoilColor.textSecondary)
+                            .contentShape(Rectangle())
                         }
+                        // 기본 버튼 스타일은 누를 때 라벨 전체가 옅어져 반짝이는 것처럼 보여 눌림 효과만 씁니다.
+                        .buttonStyle(MoilPressableStyle(scale: 0.97))
+                        .accessibilityLabel("그룹 바꾸기, 현재 \(groupStore.selectedGroupName)")
                         Spacer()
                         Button { isScheduleSearchPresented = true } label: {
                             Image(systemName: "magnifyingglass")
@@ -152,27 +159,37 @@ struct CalendarView: View {
                         if isGroupMenuPresented {
                             VStack(spacing: 0) {
                                 ForEach(groupStore.groups) { group in
+                                    let isCurrent = group.id == groupStore.selectedGroupId
                                     Button {
-                                        groupStore.selectGroup(group.id)
-                                        isGroupMenuPresented = false
+                                        withAnimation(MoilMotion.standard) {
+                                            groupStore.selectGroup(group.id)
+                                            isGroupMenuPresented = false
+                                        }
                                     } label: {
                                         HStack(spacing: 10) {
                                             Circle().fill(group.color).frame(width: 8, height: 8)
-                                            Text(group.name).font(MoilTypography.semibold(14))
+                                            Text(group.name).font(isCurrent ? MoilTypography.bold(14) : MoilTypography.semibold(14))
                                             Spacer()
+                                            if isCurrent {
+                                                Image(systemName: "checkmark")
+                                                    .font(.system(size: 12, weight: .bold))
+                                                    .foregroundStyle(MoilColor.primary)
+                                            }
                                         }
                                         .padding(.horizontal, 14)
                                         .frame(height: 46)
+                                        .contentShape(Rectangle())
                                     }
+                                    .buttonStyle(MoilPressableStyle(scale: 0.98))
                                     .foregroundStyle(MoilColor.textPrimary)
                                     if group.id != groupStore.groups.last?.id { Divider() }
                                 }
                             }
-                            .frame(width: 193)
-                            .background(MoilColor.surface)
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
-                            .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
+                            .frame(width: 210)
+                            .moilFloatingCard()
                             .offset(y: 42)
+                            // 그룹 이름 쪽에서 펼쳐지고 접히는 것처럼 보이게 합니다.
+                            .transition(.scale(scale: 0.9, anchor: .topLeading).combined(with: .opacity))
                         }
                     }
                     .padding(.horizontal, MoilTabScreenMetrics.horizontalPadding)
@@ -1108,7 +1125,7 @@ private struct DayScheduleSheet: View {
                 }
             }
         }
-        .background(MoilColor.surface)
+        .moilSheetBackground()
     }
 
     /// 상세를 열지 않아도 알 수 있게 위치와 메모 첫 줄을 한 줄로 이어 보여줍니다. 둘 다 없으면 생략합니다.
@@ -1223,7 +1240,7 @@ private struct ScheduleComposerView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .transition(.identity)
         .animation(MoilMotion.page, value: composerMode)
-        .background(MoilColor.surface)
+        .moilSheetBackground()
         // 입력 화면도 같은 시트 안이라, 쓸어내리면 작성 중인 일정 전체가 닫혔습니다.
         // 폼이 아닐 때는 취소/완료로만 돌아가게 막습니다.
         .interactiveDismissDisabled(composerMode != .form)
@@ -1399,7 +1416,7 @@ private struct ScheduleTextInputSheet: View {
                 .onAppear { isFocused = true }
             Spacer()
         }
-        .background(MoilColor.surface)
+        .moilSheetBackground()
     }
 }
 
@@ -1455,7 +1472,7 @@ private struct MonthYearPickerSheet: View {
 
             Spacer()
         }
-        .background(MoilColor.surface)
+        .moilSheetBackground()
     }
 }
 
@@ -1552,7 +1569,7 @@ private struct ScheduleDateRangeInputSheet: View {
                 .padding(.top, 18)
             Spacer()
         }
-        .background(MoilColor.surface)
+        .moilSheetBackground()
     }
 
     private var selectionHint: String {
@@ -1632,7 +1649,7 @@ private struct ScheduleTimeInputSheet: View {
             .padding(.top, 16)
             Spacer()
         }
-        .background(MoilColor.surface)
+        .moilSheetBackground()
     }
 
     private func timeOption(title: String, value: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
@@ -1837,7 +1854,7 @@ private struct EventEditorView: View {
         }
         .foregroundStyle(MoilColor.textPrimary)
         .padding(24)
-        .background(MoilColor.surface)
+        .moilSheetBackground()
         .task { await reloadAttendees() }
     }
 
