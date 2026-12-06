@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 워치 화면들이 같이 쓰는 프로필 원입니다. 사진이 있으면 사진을, 없으면 대표색 원 + 첫 글자를 보여줍니다.
+/// 워치 화면들이 같이 쓰는 프로필 원입니다. 그룹 안 프로필은 색으로만 표시하므로 대표색 원 + 첫 글자만 보여줍니다.
 struct WatchAvatar: View {
     let member: FamilyMember
     var size: CGFloat = 28
@@ -11,13 +11,6 @@ struct WatchAvatar: View {
             Text(member.initial)
                 .font(.system(size: size * 0.42, weight: .semibold))
                 .foregroundStyle(WatchColor.onAccent)
-            if let url = member.imageURL {
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                    }
-                }
-            }
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
