@@ -53,7 +53,7 @@ struct GroupJoinProfileView: View {
                         .foregroundStyle(MoilColor.textTertiary)
                         .padding(.top, 32)
                         .padding(.bottom, 16)
-                    ProfilePickerSection(draft: draft)
+                    ProfilePickerSection(draft: draft, allowsPhoto: false)
                 }
                 .padding(.horizontal, MoilSheetHeader.horizontalPadding)
                 .padding(.bottom, 24)
@@ -67,13 +67,6 @@ struct GroupJoinProfileView: View {
         .background(MoilColor.background.ignoresSafeArea())
         .preferredColorScheme(isDarkMode ? .dark : .light)
         .task { await applyDefaultProfile() }
-        .onChange(of: draft.pickerItem) { _, item in
-            guard let item else { return }
-            Task {
-                do { try await draft.upload(item, using: sessionStore.service()) }
-                catch { errorMessage = error.userFacingMessage }
-            }
-        }
         .alert("그룹 참여 실패", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("확인", role: .cancel) { errorMessage = nil }
         } message: {
@@ -106,10 +99,12 @@ struct GroupJoinProfileView: View {
                     inviteCode: inviteCode,
                     nickname: trimmedNickname,
                     colorId: draft.requestColorId,
-                    imagePath: draft.requestImagePath,
+                    imagePath: nil,
                     using: sessionStore.service()
                 )
-                await sessionStore.adoptGroupProfilePhoto(draft.requestImagePath)
+                // 그룹 프로필과 기본 프로필, 다른 그룹 프로필을 모두 같은 색으로 맞춥니다.
+                await sessionStore.syncDefaultProfileColor(draft.requestColorId)
+                await groupStore.syncMyProfileColor(draft.requestColorId, except: groupStore.selectedGroupId, using: sessionStore.service())
                 onComplete()
             } catch {
                 errorMessage = error.userFacingMessage
@@ -117,11 +112,12 @@ struct GroupJoinProfileView: View {
         }
     }
 
-    /// 계정 기본 프로필(사진 포함)과 이름을 이 그룹 프로필의 초기값으로 채웁니다. 사용자가 이미 고른 값은 덮어쓰지 않습니다.
+    /// 계정 기본 프로필과 이름을 이 그룹 프로필의 초기값으로 채웁니다. 사용자가 이미 고른 값은 덮어쓰지 않습니다.
     private func applyDefaultProfile() async {
         await sessionStore.loadAccountProfile()
         guard let profile = sessionStore.accountProfile else { return }
-        draft.prefill(colorId: profile.defaultColorId, imagePath: profile.defaultImagePath)
+        // 그룹 안 프로필은 색만 쓰므로, 기본 프로필이 사진이면 그 대표색을 가져옵니다.
+        draft.prefill(colorId: profile.defaultColorId, imagePath: nil)
         let name = profile.name.trimmingCharacters(in: .whitespacesAndNewlines)
         if nickname.isEmpty, !name.isEmpty {
             nickname = String(name.prefix(10))

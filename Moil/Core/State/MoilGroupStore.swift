@@ -119,6 +119,20 @@ final class MoilGroupStore: ObservableObject {
         _ = try? await loadMembers(groupId: groupId, using: service)
     }
 
+    /// 기본 프로필과 같은 모습이 되도록 내가 속한 모든 그룹의 내 프로필 색을 맞춥니다.
+    /// 그룹 안 프로필은 색으로만 표시하므로 사진 경로는 보내지 않고, 그룹별 닉네임은 그대로 둡니다.
+    /// 그룹 하나가 실패해도 나머지 그룹은 계속 맞춥니다.
+    func syncMyProfileColor(_ colorId: String?, except excludedGroupId: String? = nil, using service: MoilAPIService) async {
+        guard let colorId, !colorId.isEmpty else { return }
+        for group in groups where group.id != excludedGroupId {
+            var me = members(for: group.id).first(where: \.isMe)
+            if me == nil { me = (try? await loadMembers(groupId: group.id, using: service))?.first(where: \.isMe) }
+            guard let me, me.colorId?.uppercased() != colorId.uppercased() || me.imagePath != nil else { continue }
+            _ = try? await service.updateMyProfile(groupId: group.id, nickname: me.nickname, colorId: colorId, imagePath: nil)
+            _ = try? await loadMembers(groupId: group.id, using: service)
+        }
+    }
+
     /// 그룹 응답에 색상이 없으면 그 그룹에서 내가 고른 색을 그룹 색으로 씁니다.
     private func applyMyColor(groupId: String, members: [MoilRemoteMember]) {
         guard let index = groups.firstIndex(where: { $0.id == groupId }),

@@ -519,7 +519,7 @@ private struct PermissionEditorView: View {
                 VStack(spacing: 0) {
                     ForEach(members) { member in
                         HStack(spacing: 12) {
-                            MoilAvatar(colorId: member.colorId, imagePath: member.imagePath, size: 34)
+                            MoilAvatar(colorId: member.colorId, imagePath: nil, size: 34)
                             Text(member.nickname)
                                 .font(MoilTypography.semibold(15))
                                 .lineLimit(1)
@@ -595,7 +595,7 @@ private struct MemberRow: View {
     let member: (String, String, Color, String?)
     var body: some View {
         HStack(spacing: 12) {
-            MoilAvatar(color: member.2, size: 38, imagePath: member.3)
+            MoilAvatar(color: member.2, size: 38)
             VStack(alignment: .leading, spacing: 3) {
                 Text(member.0).font(MoilTypography.semibold(15))
                 Text(member.1).font(MoilTypography.regular(12)).foregroundStyle(MoilColor.textSecondary)

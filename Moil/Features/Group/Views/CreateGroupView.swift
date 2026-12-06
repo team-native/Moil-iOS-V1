@@ -37,7 +37,7 @@ struct CreateGroupView: View {
                         .foregroundStyle(MoilColor.textTertiary)
                         .padding(.top, 32)
                         .padding(.bottom, 16)
-                    ProfilePickerSection(draft: draft)
+                    ProfilePickerSection(draft: draft, allowsPhoto: false)
                 }
                 .padding(.horizontal, MoilSheetHeader.horizontalPadding)
                 .padding(.bottom, 24)
@@ -51,13 +51,6 @@ struct CreateGroupView: View {
         .background(MoilColor.background.ignoresSafeArea())
         .preferredColorScheme(isDarkMode ? .dark : .light)
         .task { await applyDefaultProfile() }
-        .onChange(of: draft.pickerItem) { _, item in
-            guard let item else { return }
-            Task {
-                do { try await draft.upload(item, using: sessionStore.service()) }
-                catch { errorMessage = error.userFacingMessage }
-            }
-        }
         .alert("그룹을 만들었어요", isPresented: $didCreateGroup) {
             Button("확인", action: close)
         } message: {
@@ -82,10 +75,12 @@ struct CreateGroupView: View {
                     name: trimmedName,
                     nickname: creatorNickname,
                     colorId: draft.requestColorId,
-                    imagePath: draft.requestImagePath,
+                    imagePath: nil,
                     using: sessionStore.service()
                 )
-                await sessionStore.adoptGroupProfilePhoto(draft.requestImagePath)
+                // 그룹 프로필과 기본 프로필, 다른 그룹 프로필을 모두 같은 색으로 맞춥니다.
+                await sessionStore.syncDefaultProfileColor(draft.requestColorId)
+                await groupStore.syncMyProfileColor(draft.requestColorId, except: groupStore.selectedGroupId, using: sessionStore.service())
                 didCreateGroup = true
             } catch {
                 errorMessage = error.userFacingMessage
@@ -99,11 +94,12 @@ struct CreateGroupView: View {
         return name.isEmpty ? "나" : String(name.prefix(10))
     }
 
-    /// 계정 기본 프로필(사진 포함)을 이 그룹 프로필의 초기값으로 채웁니다. 사용자가 이미 고른 값은 덮어쓰지 않습니다.
+    /// 계정 기본 프로필을 이 그룹 프로필의 초기값으로 채웁니다. 사용자가 이미 고른 값은 덮어쓰지 않습니다.
     private func applyDefaultProfile() async {
         await sessionStore.loadAccountProfile()
         guard let profile = sessionStore.accountProfile else { return }
-        draft.prefill(colorId: profile.defaultColorId, imagePath: profile.defaultImagePath)
+        // 그룹 안 프로필은 색만 쓰므로, 기본 프로필이 사진이면 그 대표색을 가져옵니다.
+        draft.prefill(colorId: profile.defaultColorId, imagePath: nil)
     }
 
     private func close() {

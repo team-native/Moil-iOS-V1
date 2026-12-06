@@ -23,7 +23,10 @@ struct EditMemberProfileView: View {
     init(target: Target, currentNickname: String, currentColorId: String?, currentImagePath: String? = nil) {
         self.target = target
         _nickname = State(initialValue: currentNickname)
-        _draft = StateObject(wrappedValue: MoilProfileDraft(colorId: currentColorId, imagePath: currentImagePath))
+        // 그룹 안 프로필은 색만 쓰므로 그룹 프로필을 고칠 때는 사진을 불러오지 않습니다.
+        let isGroup: Bool
+        if case .group = target { isGroup = true } else { isGroup = false }
+        _draft = StateObject(wrappedValue: MoilProfileDraft(colorId: currentColorId, imagePath: isGroup ? nil : currentImagePath))
     }
 
     private var trimmedNickname: String {
@@ -49,14 +52,14 @@ struct EditMemberProfileView: View {
             MoilSheetHeader(
                 title: isAccount ? "기본 프로필 수정" : "그룹 프로필 수정",
                 subtitle: isAccount
-                    ? "새 그룹을 만들거나 참여할 때 처음 값으로 쓰여요. 이미 참여한 그룹의 프로필은 바뀌지 않아요."
-                    : "이 그룹에서만 보이는 프로필이에요. 기본 프로필은 바뀌지 않아요.",
+                    ? "바꾸면 모든 그룹 프로필도 같은 색으로 바뀌어요. 사진이면 사진의 대표색을 써요."
+                    : "바꾸면 기본 프로필과 다른 그룹 프로필도 같은 색으로 바뀌어요.",
                 leading: .cancel(action: dismiss.callAsFunction)
             )
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
-                    ProfilePickerSection(draft: draft)
+                    ProfilePickerSection(draft: draft, allowsPhoto: isAccount)
 
                     Text(isAccount ? "이름" : "닉네임")
                         .font(MoilTypography.semibold(12))
@@ -111,15 +114,20 @@ struct EditMemberProfileView: View {
                         groupId: groupId,
                         nickname: trimmedNickname,
                         colorId: draft.requestColorId,
-                        imagePath: draft.requestImagePath,
+                        imagePath: nil,
                         using: sessionStore.service()
                     )
+                    // 그룹 프로필과 기본 프로필, 다른 그룹 프로필을 모두 같은 색으로 맞춥니다.
+                    await sessionStore.syncDefaultProfileColor(draft.requestColorId)
+                    await groupStore.syncMyProfileColor(draft.requestColorId, except: groupId, using: sessionStore.service())
                 case .account:
                     try await sessionStore.updateDefaultProfile(
                         name: trimmedNickname,
                         colorId: draft.requestColorId,
                         imagePath: draft.requestImagePath
                     )
+                    // 사진이면 서버가 정한 대표색으로 모든 그룹 프로필 색을 맞춥니다.
+                    await groupStore.syncMyProfileColor(sessionStore.accountProfile?.defaultColorId, using: sessionStore.service())
                 }
                 dismiss()
             } catch {

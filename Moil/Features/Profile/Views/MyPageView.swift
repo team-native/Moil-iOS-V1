@@ -69,7 +69,7 @@ struct MyPageView: View {
                     GroupSection(title: "\(groupName)에서 쓰는 프로필") {
                         Button { profileEditTarget = .group(groupId) } label: {
                             HStack(spacing: 10) {
-                                MoilAvatar(colorId: myMemberInSelectedGroup?.colorId, imagePath: myMemberInSelectedGroup?.imagePath, size: 28)
+                                MoilAvatar(colorId: myMemberInSelectedGroup?.colorId, imagePath: nil, size: 28)
                                 Text(myMemberInSelectedGroup?.nickname ?? "나")
                                     .font(MoilTypography.semibold(15))
                                     .foregroundStyle(MoilColor.textPrimary)

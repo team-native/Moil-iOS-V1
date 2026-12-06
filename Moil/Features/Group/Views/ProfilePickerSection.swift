@@ -196,6 +196,8 @@ private extension String {
 struct ProfilePickerSection: View {
     @ObservedObject var draft: MoilProfileDraft
     var previewSize: CGFloat = 84
+    /// 그룹 안 프로필은 색으로만 표시하므로 그룹 화면에서는 사진 선택을 숨깁니다.
+    var allowsPhoto = true
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 6)
 
@@ -210,42 +212,22 @@ struct ProfilePickerSection: View {
             HStack(alignment: .center, spacing: 20) {
                 preview
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(draft.hasPhoto ? "사진 프로필" : "기본 프로필")
-                        .font(MoilTypography.bold(16))
-                        .foregroundStyle(MoilColor.textPrimary)
-                    if draft.hasPhoto {
-                        HStack(spacing: 6) {
-                            Circle().fill(draft.color).frame(width: 10, height: 10)
-                            Text("대표색 · \(MoilAvatarColor.name(for: draft.colorId))")
-                                .font(MoilTypography.semibold(13))
-                                .foregroundStyle(MoilColor.textSecondary)
-                        }
-                        .padding(.top, 6)
+                    if allowsPhoto {
+                        photoControls
+                    } else {
+                        Text("프로필 색")
+                            .font(MoilTypography.bold(16))
+                            .foregroundStyle(MoilColor.textPrimary)
+                        Text("그룹에서는 색으로 표시돼요. 바꾸면 기본 프로필과 다른 그룹 프로필도 같이 바뀌어요.")
+                            .font(MoilTypography.regular(12))
+                            .foregroundStyle(MoilColor.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 6)
                     }
-                    Text(draft.hasPhoto
-                         ? "사진에서 뽑은 대표색이 일정과 멤버 표시에 쓰여요."
-                         : "사진을 올리면 사진 그대로 프로필이 되고, 대표색이 자동으로 정해져요.")
-                        .font(MoilTypography.regular(12))
-                        .foregroundStyle(MoilColor.textTertiary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 6)
-                    HStack(spacing: 8) {
-                        PhotosPicker(selection: $draft.pickerItem, matching: .images) {
-                            chip(draft.hasPhoto ? "사진 변경" : "사진 선택", systemImage: "photo", isProminent: true)
-                        }
-                        .disabled(draft.isUploading)
-                        if draft.hasPhoto {
-                            Button { withAnimation(MoilMotion.standard) { draft.removePhoto() } } label: {
-                                chip("사진 삭제", systemImage: nil, isProminent: false)
-                            }
-                            .disabled(draft.isUploading)
-                        }
-                    }
-                    .padding(.top, 12)
                 }
             }
 
-            Text("기본 프로필 선택")
+            Text(allowsPhoto ? "기본 프로필 선택" : "색 선택")
                 .font(MoilTypography.semibold(12))
                 .foregroundStyle(MoilColor.textTertiary)
                 .padding(.top, 28)
@@ -269,6 +251,42 @@ struct ProfilePickerSection: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private var photoControls: some View {
+        Text(draft.hasPhoto ? "사진 프로필" : "기본 프로필")
+            .font(MoilTypography.bold(16))
+            .foregroundStyle(MoilColor.textPrimary)
+        if draft.hasPhoto {
+            HStack(spacing: 6) {
+                Circle().fill(draft.color).frame(width: 10, height: 10)
+                Text("대표색 · \(MoilAvatarColor.name(for: draft.colorId))")
+                    .font(MoilTypography.semibold(13))
+                    .foregroundStyle(MoilColor.textSecondary)
+            }
+            .padding(.top, 6)
+        }
+        Text(draft.hasPhoto
+             ? "사진에서 뽑은 대표색이 일정과 멤버 표시에 쓰여요."
+             : "사진을 올리면 사진 그대로 프로필이 되고, 대표색이 자동으로 정해져요.")
+            .font(MoilTypography.regular(12))
+            .foregroundStyle(MoilColor.textTertiary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 6)
+        HStack(spacing: 8) {
+            PhotosPicker(selection: $draft.pickerItem, matching: .images) {
+                chip(draft.hasPhoto ? "사진 변경" : "사진 선택", systemImage: "photo", isProminent: true)
+            }
+            .disabled(draft.isUploading)
+            if draft.hasPhoto {
+                Button { withAnimation(MoilMotion.standard) { draft.removePhoto() } } label: {
+                    chip("사진 삭제", systemImage: nil, isProminent: false)
+                }
+                .disabled(draft.isUploading)
+            }
+        }
+        .padding(.top, 12)
     }
 
     private var preview: some View {

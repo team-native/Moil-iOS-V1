@@ -128,7 +128,7 @@ struct CalendarView: View {
                             HStack(spacing: 8) {
                                 HStack(spacing: -7) {
                                     ForEach(groupStore.members(for: groupStore.selectedGroupId).prefix(4)) { member in
-                                        MoilAvatar(colorId: member.colorId, imagePath: member.imagePath, size: 24)
+                                        MoilAvatar(colorId: member.colorId, imagePath: nil, size: 24)
                                             .overlay { Circle().stroke(MoilColor.background, lineWidth: 2) }
                                     }
                                 }
@@ -1299,7 +1299,7 @@ private struct ScheduleComposerView: View {
                             ForEach(members) { member in
                                 Button { toggle(member.id) } label: {
                                     VStack(spacing: 6) {
-                                        MoilAvatar(colorId: member.colorId, imagePath: member.imagePath, size: 44)
+                                        MoilAvatar(colorId: member.colorId, imagePath: nil, size: 44)
                                             .overlay { Circle().stroke(selectedMemberIDs.contains(member.id) ? MoilColor.primary : .clear, lineWidth: 3).padding(-4) }
                                         Text(member.nickname).font(MoilTypography.regular(11)).foregroundStyle(MoilColor.textSecondary)
                                     }
