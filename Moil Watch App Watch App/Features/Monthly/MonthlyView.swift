@@ -13,6 +13,10 @@ struct MonthlyView: View {
     @State private var monthsWindow: [Date] = MonthlyView.makeMonthsWindow()
     @State private var scrollPositionMonth: Date?
     @State private var eventsByMonthKey: [String: [MoilRemoteEvent]] = [:]
+    /// 화면이 다시 활성화될 때마다 올려, 지금 보이는 달들의 일정을 새로 받게 합니다.
+    @State private var reloadGeneration = 0
+    /// 달마다 몇 번째 새로고침 때 받은 일정인지 기억해 같은 회차에 다시 요청하지 않습니다.
+    @State private var loadedGenerationByMonthKey: [String: Int] = [:]
 
     private let calendar = Calendar.current
     private let weekdaySymbols = ["일", "월", "화", "수", "목", "금", "토"]
@@ -65,12 +69,12 @@ struct MonthlyView: View {
             let today = Date()
             scrollPositionMonth = monthsWindow.first { calendar.isDate($0, equalTo: today, toGranularity: .month) }
         }
-        // 이미 불러온 달은 다시 요청하지 않게 캐시해 두는데, 그러면 아이폰에서 새로
-        // 추가한 일정이 워치를 다시 열어도 안 보일 수 있어 화면이 다시 활성화될 때마다
-        // 캐시를 비워 화면에 걸린 달들이 새로 로딩되게 합니다.
+        // 예전에는 여기서 캐시를 통째로 비웠는데, 이미 화면에 떠 있는 달은 다시 불러오지 않아
+        // 일정 점이 전부 사라졌습니다(앱을 열자마자 활성화되면 처음 불러온 일정까지 지워짐).
+        // 캐시는 그대로 두고 새로고침 회차만 올려, 보이는 달이 새 일정으로 바로 교체되게 합니다.
         .onChange(of: scenePhase) { _, newPhase in
             guard newPhase == .active else { return }
-            eventsByMonthKey = [:]
+            reloadGeneration += 1
         }
         .background(WatchColor.background)
         // 맨 위 시간 표시 쪽과 살짝 자연스럽게 이어지도록 아주 얇게 페이드를 줍니다.
@@ -103,9 +107,12 @@ struct MonthlyView: View {
                 }
             }
         }
-        .task(id: monthKey(month)) {
-            guard eventsByMonthKey[monthKey(month)] == nil else { return }
-            eventsByMonthKey[monthKey(month)] = await loadEvents(month)
+        .task(id: "\(monthKey(month))-\(reloadGeneration)") {
+            let key = monthKey(month)
+            let generation = reloadGeneration
+            guard loadedGenerationByMonthKey[key] != generation else { return }
+            eventsByMonthKey[key] = await loadEvents(month)
+            loadedGenerationByMonthKey[key] = generation
         }
     }
 
