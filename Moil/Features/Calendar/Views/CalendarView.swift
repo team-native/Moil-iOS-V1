@@ -634,9 +634,11 @@ struct CalendarView: View {
             calendarDay(day, month: month, events: events[day] ?? [])
         } else {
             let date = calendar.date(byAdding: .day, value: day - 1, to: firstDay(of: month)) ?? month
+            // 이번 달 날짜와 같은 글자 크기·32pt 칸을 써야 앞뒤 달 숫자가 같은 줄 높이에 맞춰집니다.
             Text("\(calendar.component(.day, from: date))")
-                .font(MoilTypography.regular(16))
+                .font(MoilTypography.regular(15))
                 .foregroundStyle(MoilColor.textPrimary.opacity(0.32))
+                .frame(width: 32, height: 32, alignment: .center)
                 .frame(maxWidth: .infinity, minHeight: dayCellHeight, alignment: .top)
         }
     }
@@ -728,6 +730,10 @@ struct CalendarView: View {
                     topTrailingRadius: endsSegment ? 4 : 0
                 )
             )
+            // 옆 날짜 칩과 맞붙어 한 덩어리로 보이지 않게, 일정이 시작·끝나는 쪽만 살짝 띄웁니다.
+            // 기간 일정이 이어지는 쪽은 붙여 둬서 한 줄로 이어져 보이게 합니다.
+            .padding(.leading, startsSegment ? 2 : 0)
+            .padding(.trailing, endsSegment ? 2 : 0)
     }
 
 }
