@@ -27,4 +27,9 @@ enum WatchColor {
     /// 멤버 색상 칩, 참석 버튼, 오늘 날짜 강조처럼 채도 높은 배경 위에 올라가는 글자용입니다.
     /// 배경 자체가 이미 색이 있어 다크/화이트 모드를 따라가면 안 되므로 항상 흰색으로 고정합니다.
     static let onAccent = Color.white
+
+    /// 아이폰 앱 BrandPrimary와 같은 색입니다. 오늘 날짜 동그라미에 씁니다.
+    static let brand = Color(red: 0.749, green: 0.420, blue: 0.376)
+    /// 아이폰 앱 Error(공휴일 숫자 색)와 같은 색입니다.
+    static let holiday = Color(red: 0.812, green: 0.251, blue: 0.251)
 }
