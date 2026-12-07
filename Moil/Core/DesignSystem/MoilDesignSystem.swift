@@ -118,11 +118,10 @@ enum MoilMotion {
 }
 
 extension View {
-    /// 팝업(시트) 화면 공통 배경입니다. 본 화면과 다른 색을 깔고 모서리를 둥글게 해 구분되게 합니다.
+    /// 팝업(시트) 화면 공통 배경입니다. 시트 모양·크기는 시스템 그대로 두고 배경색만 본 화면과 다르게 깝니다.
+    /// (presentationBackground·모서리 값을 바꾸면 시트가 안쪽으로 떠서 작아 보입니다.)
     func moilSheetBackground() -> some View {
         background(MoilColor.sheetBackground.ignoresSafeArea())
-            .presentationBackground(MoilColor.sheetBackground)
-            .presentationCornerRadius(28)
     }
 
     /// 화면 위에 떠 있는 작은 카드(드롭다운·확인 창)의 배경과 그림자입니다.

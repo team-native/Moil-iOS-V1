@@ -19,7 +19,7 @@ struct MoilSheetHeader: View {
             if isScreenStyle { screenHeader } else { popupHeader }
         }
         .padding(.horizontal, addsHorizontalPadding ? MoilSheetHeader.horizontalPadding : 0)
-        .padding(.top, MoilSheetHeader.topPadding)
+        .padding(.top, isScreenStyle ? MoilSheetHeader.topPadding : MoilSheetHeader.popupTopPadding)
     }
 
     private var popupHeader: some View {
@@ -88,6 +88,8 @@ struct MoilSheetHeader: View {
     static let horizontalPadding: CGFloat = 20
     /// 끌기 표시줄과 버튼이 붙어 보이지 않도록 둔 위 여백입니다.
     static let topPadding: CGFloat = 18
+    /// 팝업은 바로 위에 끌기 표시줄이 있어 제목이 붙어 보이지 않게 더 띄웁니다.
+    static let popupTopPadding: CGFloat = 30
 
     @ViewBuilder
     private func actionButton(_ action: MoilSheetHeaderAction) -> some View {
