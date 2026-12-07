@@ -127,11 +127,16 @@ struct MonthlyView: View {
                 Text("\(value)")
                     .font(.system(size: 13, weight: day.isToday ? .bold : .regular))
                     .foregroundStyle(day.isToday ? WatchColor.onAccent : WatchColor.textPrimary)
-                if let eventColor = day.eventColor {
-                    Circle()
-                        .fill(eventColor)
-                        .frame(width: 5, height: 5)
+                // 아이폰 캘린더의 일정 칩처럼, 글자는 못 넣어도 누구 일정인지 색으로 보이게 합니다.
+                HStack(spacing: 2) {
+                    ForEach(Array(day.eventColors.prefix(3).enumerated()), id: \.offset) { _, color in
+                        Circle()
+                            .fill(color)
+                            .frame(width: 5, height: 5)
+                            .overlay { Circle().stroke(day.isToday ? Color.white.opacity(0.9) : .clear, lineWidth: 0.8) }
+                    }
                 }
+                .frame(height: 5)
             }
         }
         .frame(width: cellWidth, height: cellHeight)
@@ -176,22 +181,25 @@ struct MonthlyView: View {
 
         let dateFormatter = DateFormatter()
         dateFormatter.dateFormat = "yyyy-MM-dd"
-        var colorByDay: [Int: Color] = [:]
+        var colorsByDay: [Int: [Color]] = [:]
         for event in eventsByMonthKey[monthKey(month)] ?? [] {
             // 여러 날에 걸친 일정은 시작일뿐 아니라 겹치는 모든 날짜에 점을 표시합니다.
             for dateString in event.dateStrings() {
                 guard let date = dateFormatter.date(from: dateString),
                       calendar.isDate(date, equalTo: month, toGranularity: .month) else { continue }
-                colorByDay[calendar.component(.day, from: date)] = colorForEvent(event)
+                let color = colorForEvent(event)
+                let day = calendar.component(.day, from: date)
+                // 같은 사람 일정이 여러 개여도 색은 한 번만 넣어, 점 개수로 사람 수를 볼 수 있게 합니다.
+                if !(colorsByDay[day] ?? []).contains(color) { colorsByDay[day, default: []].append(color) }
             }
         }
 
-        var cells: [MonthDay] = (0..<leadingBlankDays).map { MonthDay(id: -($0 + 1), day: nil, isToday: false, eventColor: nil) }
+        var cells: [MonthDay] = (0..<leadingBlankDays).map { MonthDay(id: -($0 + 1), day: nil, isToday: false, eventColors: []) }
         cells += (1...daysInMonth).map { day in
-            MonthDay(id: day, day: day, isToday: day == todayDay, eventColor: colorByDay[day])
+            MonthDay(id: day, day: day, isToday: day == todayDay, eventColors: colorsByDay[day] ?? [])
         }
         while cells.count % 7 != 0 {
-            cells.append(MonthDay(id: -(1000 + cells.count), day: nil, isToday: false, eventColor: nil))
+            cells.append(MonthDay(id: -(1000 + cells.count), day: nil, isToday: false, eventColors: []))
         }
         return stride(from: 0, to: cells.count, by: 7).map { Array(cells[$0..<$0 + 7]) }
     }
