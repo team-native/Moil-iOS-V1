@@ -1,8 +1,7 @@
 import SwiftUI
 
 /// 팝업(시트)과 모달 화면의 공통 머리 영역입니다.
-/// 제목과 취소·완료 버튼이 한 줄에 겹쳐 보이지 않도록 줄을 나눕니다.
-/// - 팝업(취소·완료): 제목을 맨 위 가운데에, 버튼은 그 아래 줄 양끝에 두는 피라미드 배치입니다.
+/// - 팝업(취소·완료): 제목을 가운데에, 버튼은 같은 줄 양끝에 둡니다.
 /// - 뒤로가기가 있는 화면: 뒤로 버튼 아래에 큰 제목을 왼쪽 정렬로 둡니다.
 struct MoilSheetHeader: View {
     let title: String
@@ -24,34 +23,35 @@ struct MoilSheetHeader: View {
 
     private var popupHeader: some View {
         VStack(spacing: 0) {
-            Text(title)
-                .font(MoilTypography.bold(18))
-                .foregroundStyle(MoilColor.textPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .accessibilityAddTraits(.isHeader)
+            // 취소·완료·추가 버튼은 제목과 같은 줄 양끝에 둡니다.
+            ZStack {
+                Text(title)
+                    .font(MoilTypography.bold(18))
+                    .foregroundStyle(MoilColor.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.horizontal, leading == nil && trailing == nil ? 0 : 64)
+                    .accessibilityAddTraits(.isHeader)
+                HStack(spacing: 0) {
+                    if let leading { actionButton(leading) }
+                    Spacer(minLength: 0)
+                    if let trailing { actionButton(trailing) }
+                }
+                .padding(.horizontal, -8)
+            }
+            .frame(height: 44)
             if let subtitle {
                 Text(subtitle)
                     .font(MoilTypography.regular(13))
                     .foregroundStyle(MoilColor.textSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 6)
+                    .padding(.top, 2)
                     .padding(.horizontal, 12)
-            }
-            if leading != nil || trailing != nil {
-                HStack(spacing: 0) {
-                    if let leading { actionButton(leading) }
-                    Spacer(minLength: 16)
-                    if let trailing { actionButton(trailing) }
-                }
-                .frame(height: 44)
-                .padding(.horizontal, -8)
-                .padding(.top, 2)
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.bottom, 14)
+        .padding(.bottom, 12)
     }
 
     private var screenHeader: some View {
@@ -88,8 +88,8 @@ struct MoilSheetHeader: View {
     static let horizontalPadding: CGFloat = 20
     /// 끌기 표시줄과 버튼이 붙어 보이지 않도록 둔 위 여백입니다.
     static let topPadding: CGFloat = 18
-    /// 팝업은 바로 위에 끌기 표시줄이 있어 제목이 붙어 보이지 않게 더 띄웁니다.
-    static let popupTopPadding: CGFloat = 30
+    /// 팝업은 바로 위에 끌기 표시줄이 있어 제목 줄이 붙어 보이지 않게 띄웁니다.
+    static let popupTopPadding: CGFloat = 20
 
     @ViewBuilder
     private func actionButton(_ action: MoilSheetHeaderAction) -> some View {
