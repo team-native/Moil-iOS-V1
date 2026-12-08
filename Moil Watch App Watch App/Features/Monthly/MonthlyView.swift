@@ -13,6 +13,10 @@ struct MonthlyView: View {
     @State private var monthsWindow: [Date] = MonthlyView.makeMonthsWindow()
     @State private var scrollPositionMonth: Date?
     @State private var eventsByMonthKey: [String: [MoilRemoteEvent]] = [:]
+    /// 화면이 다시 활성화될 때마다 올려, 지금 보이는 달들의 일정을 새로 받게 합니다.
+    @State private var reloadGeneration = 0
+    /// 달마다 몇 번째 새로고침 때 받은 일정인지 기억해 같은 회차에 다시 요청하지 않습니다.
+    @State private var loadedGenerationByMonthKey: [String: Int] = [:]
 
     private let calendar = Calendar.current
     private let weekdaySymbols = ["일", "월", "화", "수", "목", "금", "토"]
@@ -65,12 +69,12 @@ struct MonthlyView: View {
             let today = Date()
             scrollPositionMonth = monthsWindow.first { calendar.isDate($0, equalTo: today, toGranularity: .month) }
         }
-        // 이미 불러온 달은 다시 요청하지 않게 캐시해 두는데, 그러면 아이폰에서 새로
-        // 추가한 일정이 워치를 다시 열어도 안 보일 수 있어 화면이 다시 활성화될 때마다
-        // 캐시를 비워 화면에 걸린 달들이 새로 로딩되게 합니다.
+        // 예전에는 여기서 캐시를 통째로 비웠는데, 이미 화면에 떠 있는 달은 다시 불러오지 않아
+        // 일정 점이 전부 사라졌습니다(앱을 열자마자 활성화되면 처음 불러온 일정까지 지워짐).
+        // 캐시는 그대로 두고 새로고침 회차만 올려, 보이는 달이 새 일정으로 바로 교체되게 합니다.
         .onChange(of: scenePhase) { _, newPhase in
             guard newPhase == .active else { return }
-            eventsByMonthKey = [:]
+            reloadGeneration += 1
         }
         .background(WatchColor.background)
         // 맨 위 시간 표시 쪽과 살짝 자연스럽게 이어지도록 아주 얇게 페이드를 줍니다.
@@ -90,7 +94,7 @@ struct MonthlyView: View {
                     .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(WatchColor.textPrimary)
                 Text(yearTitle(for: month))
-                    .font(.system(size: 9))
+                    .font(.system(size: 12))
                     .foregroundStyle(WatchColor.textSecondary)
             }
             .padding(.top, isFirst ? 0 : 10)
@@ -103,9 +107,12 @@ struct MonthlyView: View {
                 }
             }
         }
-        .task(id: monthKey(month)) {
-            guard eventsByMonthKey[monthKey(month)] == nil else { return }
-            eventsByMonthKey[monthKey(month)] = await loadEvents(month)
+        .task(id: "\(monthKey(month))-\(reloadGeneration)") {
+            let key = monthKey(month)
+            let generation = reloadGeneration
+            guard loadedGenerationByMonthKey[key] != generation else { return }
+            eventsByMonthKey[key] = await loadEvents(month)
+            loadedGenerationByMonthKey[key] = generation
         }
     }
 
@@ -114,29 +121,38 @@ struct MonthlyView: View {
         HStack(spacing: 0) {
             ForEach(weekdaySymbols, id: \.self) { symbol in
                 Text(symbol)
-                    .font(.system(size: 8))
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(WatchColor.textSecondary)
                     .frame(width: cellWidth, height: weekdayHeaderHeight)
             }
         }
     }
 
+    /// 숫자 아래 일정 점(5pt)과 간격(2pt)을 뺀 높이 안에 들어가는 동그라미 지름입니다.
+    private var todayCircleSize: CGFloat { max(14, min(cellWidth - 2, cellHeight - 7)) }
+
     private func dayCell(_ day: MonthDay) -> some View {
         VStack(spacing: 2) {
             if let value = day.day {
+                // 아이폰 캘린더와 같게, 오늘은 브랜드색 동그라미, 주말·공휴일은 빨간 숫자로 보여줍니다.
                 Text("\(value)")
-                    .font(.system(size: 10, weight: day.isToday ? .semibold : .regular))
-                    .foregroundStyle(day.isToday ? WatchColor.onAccent : WatchColor.textPrimary)
-                if let eventColor = day.eventColor {
-                    Circle()
-                        .fill(eventColor)
-                        .frame(width: 4, height: 4)
+                    .font(.system(size: 13, weight: day.isToday ? .bold : .regular))
+                    .foregroundStyle(day.isToday ? WatchColor.onAccent : (day.isHoliday ? WatchColor.holiday : WatchColor.textPrimary))
+                    .frame(width: todayCircleSize, height: todayCircleSize)
+                    .background(day.isToday ? WatchColor.brand : Color.clear)
+                    .clipShape(Circle())
+                // 아이폰 캘린더의 일정 칩처럼, 글자는 못 넣어도 누구 일정인지 색으로 보이게 합니다.
+                HStack(spacing: 2) {
+                    ForEach(Array(day.eventColors.prefix(3).enumerated()), id: \.offset) { _, color in
+                        Circle()
+                            .fill(color)
+                            .frame(width: 5, height: 5)
+                    }
                 }
+                .frame(height: 5)
             }
         }
         .frame(width: cellWidth, height: cellHeight)
-        .background(day.isToday ? Color("MemberRed") : Color.clear)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 
     private func isFirstMonth(_ month: Date) -> Bool {
@@ -176,22 +192,27 @@ struct MonthlyView: View {
 
         let dateFormatter = DateFormatter()
         dateFormatter.dateFormat = "yyyy-MM-dd"
-        var colorByDay: [Int: Color] = [:]
+        var colorsByDay: [Int: [Color]] = [:]
         for event in eventsByMonthKey[monthKey(month)] ?? [] {
             // 여러 날에 걸친 일정은 시작일뿐 아니라 겹치는 모든 날짜에 점을 표시합니다.
             for dateString in event.dateStrings() {
                 guard let date = dateFormatter.date(from: dateString),
                       calendar.isDate(date, equalTo: month, toGranularity: .month) else { continue }
-                colorByDay[calendar.component(.day, from: date)] = colorForEvent(event)
+                let color = colorForEvent(event)
+                let day = calendar.component(.day, from: date)
+                // 같은 사람 일정이 여러 개여도 색은 한 번만 넣어, 점 개수로 사람 수를 볼 수 있게 합니다.
+                if !(colorsByDay[day] ?? []).contains(color) { colorsByDay[day, default: []].append(color) }
             }
         }
 
-        var cells: [MonthDay] = (0..<leadingBlankDays).map { MonthDay(id: -($0 + 1), day: nil, isToday: false, eventColor: nil) }
+        var cells: [MonthDay] = (0..<leadingBlankDays).map { MonthDay(id: -($0 + 1), day: nil, isToday: false, eventColors: []) }
         cells += (1...daysInMonth).map { day in
-            MonthDay(id: day, day: day, isToday: day == todayDay, eventColor: colorByDay[day])
+            let date = calendar.date(byAdding: .day, value: day - 1, to: monthInterval.start) ?? monthInterval.start
+            let isWeekend = [1, 7].contains(calendar.component(.weekday, from: date))
+            return MonthDay(id: day, day: day, isToday: day == todayDay, isHoliday: isWeekend || KoreanHoliday.isHoliday(date), eventColors: colorsByDay[day] ?? [])
         }
         while cells.count % 7 != 0 {
-            cells.append(MonthDay(id: -(1000 + cells.count), day: nil, isToday: false, eventColor: nil))
+            cells.append(MonthDay(id: -(1000 + cells.count), day: nil, isToday: false, eventColors: []))
         }
         return stride(from: 0, to: cells.count, by: 7).map { Array(cells[$0..<$0 + 7]) }
     }

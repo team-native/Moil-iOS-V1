@@ -19,6 +19,8 @@ struct MyPageView: View {
     let showsTabBar: Bool
     /// 탭 안에서 열릴 때는 상위 네비게이션이 탭바를 그리므로 진입 여부를 알려 줍니다.
     @Binding var isAccountPagePresented: Bool
+    /// 이 화면이 직접 탭바를 그릴 때(단독으로 뜬 경우) 쓰는 상태입니다. 상위 바인딩은 상수일 수 있습니다.
+    @State private var isAccountPageVisible = false
 
     init(
         onCreateGroup: @escaping () -> Void = {},
@@ -43,12 +45,12 @@ struct MyPageView: View {
         NavigationStack {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
-                // 헤더는 계정 기본 프로필, 아래 섹션은 선택된 그룹에서 쓰는 참여 프로필입니다.
+                // 기본 프로필 하나를 모든 그룹에서 같이 씁니다(그룹 안에서는 색으로 보입니다).
                 HStack(spacing: 14) {
-                    MoilAvatar(color: MoilAvatarColor.color(for: sessionStore.accountProfile?.defaultColorId), size: 56)
+                    MoilAvatar(colorId: sessionStore.accountProfile?.defaultColorId, imagePath: sessionStore.accountProfile?.defaultImagePath, size: 56)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(sessionStore.accountProfile?.name ?? "나").font(MoilTypography.bold(21))
-                        Text("기본 프로필").font(MoilTypography.regular(12)).foregroundStyle(MoilColor.textTertiary)
+                        Text("모든 그룹에서 같은 프로필을 써요").font(MoilTypography.regular(12)).foregroundStyle(MoilColor.textTertiary)
                     }
                     Spacer()
                     Button { profileEditTarget = .account } label: {
@@ -63,25 +65,6 @@ struct MyPageView: View {
                     .disabled(sessionStore.accountProfile == nil)
                 }
                 .padding(.bottom, 20)
-
-                if let groupId = groupStore.selectedGroupId,
-                   let groupName = groupStore.groups.first(where: { $0.id == groupId })?.name {
-                    GroupSection(title: "\(groupName)에서 쓰는 프로필") {
-                        Button { profileEditTarget = .group(groupId) } label: {
-                            HStack(spacing: 10) {
-                                MoilAvatar(color: MoilAvatarColor.color(for: myMemberInSelectedGroup?.colorId), size: 28)
-                                Text(myMemberInSelectedGroup?.nickname ?? "나")
-                                    .font(MoilTypography.semibold(15))
-                                    .foregroundStyle(MoilColor.textPrimary)
-                                Spacer()
-                                Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(MoilColor.textTertiary)
-                            }
-                            .padding(14)
-                        }
-                        .accessibilityHint("이 그룹에서만 보이는 프로필을 수정합니다")
-                    }
-                    .padding(.bottom, 28)
-                }
 
                 GroupSection(title: "내 그룹") {
                     ForEach(groupStore.groups) { group in
@@ -121,7 +104,7 @@ struct MyPageView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(MoilColor.background)
-        .moilTabScreenLayout(selected: .profile, isTabBarVisible: showsTabBar && accountRoute == nil) { tab in
+        .moilTabScreenLayout(selected: .profile, isTabBarVisible: showsTabBar && !isAccountPageVisible) { tab in
             if let onTabSelect {
                 onTabSelect(tab)
             } else {
@@ -139,13 +122,15 @@ struct MyPageView: View {
                 EditMemberProfileView(
                     target: .account,
                     currentNickname: sessionStore.accountProfile?.name ?? "",
-                    currentColorId: sessionStore.accountProfile?.defaultColorId
+                    currentColorId: sessionStore.accountProfile?.defaultColorId,
+                    currentImagePath: sessionStore.accountProfile?.defaultImagePath
                 )
             case .group(let groupId):
                 EditMemberProfileView(
                     target: .group(groupId),
                     currentNickname: myMemberInSelectedGroup?.nickname ?? "",
-                    currentColorId: myMemberInSelectedGroup?.colorId
+                    currentColorId: myMemberInSelectedGroup?.colorId,
+                    currentImagePath: myMemberInSelectedGroup?.imagePath
                 )
             }
         }
@@ -169,13 +154,26 @@ struct MyPageView: View {
             GroupJoinProfileView { isJoinProfilePresented = false }
         }
         .navigationDestination(item: $accountRoute) { route in
-            switch route {
-            case .passwordChange:
-                PasswordChangeView()
-            case .accountDeletion:
-                AccountDeletionView { email, password, leftData in
-                    await deleteAccount(email: email, password: password, leftData: leftData)
+            Group {
+                switch route {
+                case .passwordChange:
+                    PasswordChangeView()
+                case .accountDeletion:
+                    AccountDeletionView { email, password, leftData in
+                        await deleteAccount(email: email, password: password, leftData: leftData)
+                    }
                 }
+            }
+            // 탭바는 계정 화면이 실제로 떠 있는 동안에만 숨깁니다. 이동 상태 값만 보고 숨기면
+            // 화면은 돌아왔는데 값이 남아 탭바가 사라진 채로 남는 경우가 있었습니다.
+            .onAppear {
+                isAccountPageVisible = true
+                isAccountPagePresented = true
+            }
+            .onDisappear {
+                isAccountPageVisible = false
+                isAccountPagePresented = false
+                accountRoute = nil
             }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -184,9 +182,6 @@ struct MyPageView: View {
             Button("로그아웃", role: .destructive, action: onLogout)
         } message: {
             Text("로그아웃하면 로그인 화면으로 돌아갑니다.")
-        }
-        .onChange(of: accountRoute) { _, route in
-            isAccountPagePresented = route != nil
         }
         // 단독 Preview와 전체 앱 모두에서 토글을 누르는 즉시 색상 스킴을 갱신합니다.
         .preferredColorScheme(isDarkMode ? .dark : .light)
@@ -211,7 +206,7 @@ struct MyPageView: View {
             groupStore.reset()
             onLogout()
             return nil
-        } catch { return error.localizedDescription }
+        } catch { return error.userFacingMessage }
     }
 }
 
@@ -271,18 +266,18 @@ private struct PasswordChangeView: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("현재 비밀번호를 확인한 뒤 새 비밀번호로 바꿉니다.")
-                        .font(MoilTypography.regular(13))
-                        .foregroundStyle(MoilColor.textSecondary)
+                    MoilSheetHeader(
+                        title: "비밀번호 변경",
+                        subtitle: "현재 비밀번호를 확인한 뒤 새 비밀번호로 바꿉니다.",
+                        leading: .back(action: dismiss.callAsFunction),
+                        addsHorizontalPadding: false
+                    )
                     SecureField("현재 비밀번호", text: $origin).accountField()
                     SecureField("새 비밀번호", text: $newPassword).accountField()
                     SecureField("새 비밀번호 확인", text: $confirmation).accountField()
-                    if let message {
-                        Text(message).font(MoilTypography.regular(12)).foregroundStyle(MoilColor.error)
-                    }
+                    MoilInlineError(message: message)
                 }
                 .padding(.horizontal, MoilTabScreenMetrics.horizontalPadding)
-                .safeAreaPadding(.top, 12)
                 .padding(.bottom, 32)
         }
         .safeAreaInset(edge: .bottom) {
@@ -293,8 +288,7 @@ private struct PasswordChangeView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(MoilColor.background.ignoresSafeArea())
-        .navigationTitle("비밀번호 변경")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
     }
 
     private func changePassword() async {
@@ -302,7 +296,7 @@ private struct PasswordChangeView: View {
             try await sessionStore.service().changePassword(origin: origin, newPassword: newPassword, confirmation: confirmation)
             origin = ""; newPassword = ""; confirmation = ""
             dismiss()
-        } catch { message = "비밀번호를 변경하지 못했어요." }
+        } catch { message = error.userFacingMessage }
     }
 }
 
@@ -315,31 +309,39 @@ private struct AccountDeletionView: View {
     @State private var isDeleting = false
     let onDelete: (String, String, Bool) async -> String?
 
+    private var canDelete: Bool {
+        !email.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty
+    }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("탈퇴하면 계정에 접근할 수 없어요.")
-                        .font(MoilTypography.regular(13))
-                        .foregroundStyle(MoilColor.textSecondary)
+                    MoilSheetHeader(
+                        title: "회원 탈퇴",
+                        subtitle: "탈퇴하면 계정에 접근할 수 없어요.",
+                        leading: .back(action: dismiss.callAsFunction),
+                        addsHorizontalPadding: false
+                    )
                     TextField("이메일", text: $email).accountField()
                     SecureField("비밀번호", text: $password).accountField()
                     Toggle("그룹 데이터 유지", isOn: $leftData)
                         .font(MoilTypography.regular(15))
                         .tint(MoilColor.primary)
                         .padding(.vertical, 2)
-                    if let message {
-                        Text(message).font(MoilTypography.regular(12)).foregroundStyle(MoilColor.error)
-                    }
+                    MoilInlineError(message: message)
                 }
                 .padding(.horizontal, MoilTabScreenMetrics.horizontalPadding)
-                .safeAreaPadding(.top, 12)
                 .padding(.bottom, 32)
         }
         .safeAreaInset(edge: .bottom) {
             Button("회원 탈퇴") {
+                guard canDelete else {
+                    message = "이메일과 비밀번호를 입력해주세요."
+                    return
+                }
                 Task {
                     isDeleting = true
-                    message = await onDelete(email, password, leftData)
+                    message = await onDelete(email.trimmingCharacters(in: .whitespaces), password, leftData)
                     isDeleting = false
                     if message == nil { dismiss() }
                 }
@@ -350,19 +352,13 @@ private struct AccountDeletionView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(MoilColor.background.ignoresSafeArea())
-        .navigationTitle("회원 탈퇴")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
     }
 }
 
 private extension View {
     func accountField() -> some View {
         moilField()
-            // 배경과 구분이 잘 안 돼 입력칸이 흐릿하게 보였어서 옅은 외곽선을 더해줍니다.
-            .overlay {
-                RoundedRectangle(cornerRadius: 14)
-                    .stroke(MoilColor.textPrimary.opacity(0.16), lineWidth: 1)
-            }
     }
 
     func accountButton(enabled: Bool, color: Color = MoilColor.primary) -> some View {
@@ -378,5 +374,5 @@ private struct GroupSection<Content: View>: View {
 private struct GroupRow: View {
     let title: String; let color: Color
     init(_ title: String, _ color: Color) { self.title = title; self.color = color }
-    var body: some View { HStack { Circle().fill(color).frame(width: 8, height: 8); Text(title).font(MoilTypography.semibold(15)); Spacer(); Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(MoilColor.textTertiary) }.padding(14) }
+    var body: some View { HStack { Circle().fill(color).frame(width: 8, height: 8); Text(title).font(MoilTypography.semibold(15)).foregroundStyle(MoilColor.textPrimary); Spacer(); Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(MoilColor.textTertiary) }.padding(14) }
 }

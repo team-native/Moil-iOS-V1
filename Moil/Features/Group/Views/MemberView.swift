@@ -39,8 +39,8 @@ struct MemberView: View {
         return loaded.isEmpty ? groupStore.members(for: selectedGroup?.id) : loaded
     }
 
-    private var members: [(String, String, Color)] {
-        currentMembers.map { ($0.nickname, isAdministrator($0) ? "관리자" : "멤버", MoilAvatarColor.color(for: $0.colorId)) }
+    private var members: [(String, String, Color, String?)] {
+        currentMembers.map { ($0.nickname, isAdministrator($0) ? "관리자" : "멤버", MoilAvatarColor.color(for: $0.colorId), $0.imagePath) }
     }
 
     /// 그룹 응답의 역할을 먼저 쓰고, 멤버 응답이 도착하면 그쪽으로 확정합니다.
@@ -441,8 +441,7 @@ private struct AdministratorTransferEditor: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 12)
             .frame(maxWidth: 320)
-            .background(MoilColor.surface)
-            .clipShape(RoundedRectangle(cornerRadius: 18))
+            .moilFloatingCard(cornerRadius: 18)
             .padding(.horizontal, 32)
         }
     }
@@ -490,7 +489,8 @@ private struct LeaveGroupConfirmation: View {
         }
         .padding(18)
         .frame(width: 260)
-        .background(MoilColor.surface)
+        .background(MoilColor.sheetBackground)
+        .presentationBackground(MoilColor.sheetBackground)
     }
 }
 
@@ -513,17 +513,13 @@ private struct PermissionEditorView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("멤버 권한 설정")
-                .font(MoilTypography.bold(17))
-                .padding(.horizontal, 20)
-                // 드래그 인디케이터와 제목이 붙어 보이지 않도록 위쪽 여백을 넉넉히 둡니다.
-                .padding(.top, 28)
-                .padding(.bottom, 8)
+            // 다른 팝업과 같은 머리(가운데 제목)를 씁니다.
+            MoilSheetHeader(title: "멤버 권한 설정")
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(members) { member in
                         HStack(spacing: 12) {
-                            MoilAvatar(color: MoilAvatarColor.color(for: member.colorId), size: 34)
+                            MoilAvatar(colorId: member.colorId, imagePath: nil, size: 34)
                             Text(member.nickname)
                                 .font(MoilTypography.semibold(15))
                                 .lineLimit(1)
@@ -561,6 +557,7 @@ private struct PermissionEditorView: View {
                 .font(MoilTypography.bold(14)).foregroundStyle(.white)
                 .frame(maxWidth: .infinity).frame(height: 48)
                 .background(MoilColor.primary).clipShape(RoundedRectangle(cornerRadius: 12))
+                .buttonStyle(MoilPressableStyle(scale: 0.98))
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
                 .padding(.bottom, 12)
@@ -570,6 +567,7 @@ private struct PermissionEditorView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         .frame(maxHeight: .infinity, alignment: .top)
         .presentationDetents([.height(contentHeight)])
+        .moilSheetBackground()
     }
 }
 
@@ -595,7 +593,7 @@ private struct SectionTitle: View {
 }
 
 private struct MemberRow: View {
-    let member: (String, String, Color)
+    let member: (String, String, Color, String?)
     var body: some View {
         HStack(spacing: 12) {
             MoilAvatar(color: member.2, size: 38)

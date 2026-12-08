@@ -121,25 +121,32 @@ struct CalendarView: View {
                 VStack(spacing: 0) {
                     HStack {
                         Button {
-                            withAnimation(.easeInOut(duration: 0.18)) {
+                            withAnimation(MoilMotion.standard) {
                                 isGroupMenuPresented.toggle()
                             }
                         } label: {
                             HStack(spacing: 8) {
                                 HStack(spacing: -7) {
                                     ForEach(groupStore.members(for: groupStore.selectedGroupId).prefix(4)) { member in
-                                        MoilAvatar(color: MoilAvatarColor.color(for: member.colorId), size: 24)
+                                        MoilAvatar(colorId: member.colorId, imagePath: nil, size: 24)
                                             .overlay { Circle().stroke(MoilColor.background, lineWidth: 2) }
                                     }
                                 }
                                 Text(groupStore.selectedGroupName)
                                     .font(MoilTypography.semibold(15))
                                     .foregroundStyle(MoilColor.textPrimary)
+                                    .contentTransition(.opacity)
+                                // 메뉴가 열려 있으면 화살표를 위로 돌려 지금 펼쳐진 상태임을 보여줍니다.
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(MoilColor.textSecondary)
+                                    .rotationEffect(.degrees(isGroupMenuPresented ? 180 : 0))
                             }
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(MoilColor.textSecondary)
+                            .contentShape(Rectangle())
                         }
+                        // 기본 버튼 스타일은 누를 때 라벨 전체가 옅어져 반짝이는 것처럼 보여 눌림 효과만 씁니다.
+                        .buttonStyle(MoilPressableStyle(scale: 0.97))
+                        .accessibilityLabel("그룹 바꾸기, 현재 \(groupStore.selectedGroupName)")
                         Spacer()
                         Button { isScheduleSearchPresented = true } label: {
                             Image(systemName: "magnifyingglass")
@@ -152,27 +159,37 @@ struct CalendarView: View {
                         if isGroupMenuPresented {
                             VStack(spacing: 0) {
                                 ForEach(groupStore.groups) { group in
+                                    let isCurrent = group.id == groupStore.selectedGroupId
                                     Button {
-                                        groupStore.selectGroup(group.id)
-                                        isGroupMenuPresented = false
+                                        withAnimation(MoilMotion.standard) {
+                                            groupStore.selectGroup(group.id)
+                                            isGroupMenuPresented = false
+                                        }
                                     } label: {
                                         HStack(spacing: 10) {
                                             Circle().fill(group.color).frame(width: 8, height: 8)
-                                            Text(group.name).font(MoilTypography.semibold(14))
+                                            Text(group.name).font(isCurrent ? MoilTypography.bold(14) : MoilTypography.semibold(14))
                                             Spacer()
+                                            if isCurrent {
+                                                Image(systemName: "checkmark")
+                                                    .font(.system(size: 12, weight: .bold))
+                                                    .foregroundStyle(MoilColor.primary)
+                                            }
                                         }
                                         .padding(.horizontal, 14)
                                         .frame(height: 46)
+                                        .contentShape(Rectangle())
                                     }
+                                    .buttonStyle(MoilPressableStyle(scale: 0.98))
                                     .foregroundStyle(MoilColor.textPrimary)
                                     if group.id != groupStore.groups.last?.id { Divider() }
                                 }
                             }
-                            .frame(width: 193)
-                            .background(MoilColor.surface)
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
-                            .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
+                            .frame(width: 210)
+                            .moilFloatingCard()
                             .offset(y: 42)
+                            // 그룹 이름 쪽에서 펼쳐지고 접히는 것처럼 보이게 합니다.
+                            .transition(.scale(scale: 0.9, anchor: .topLeading).combined(with: .opacity))
                         }
                     }
                     .padding(.horizontal, MoilTabScreenMetrics.horizontalPadding)
@@ -284,13 +301,14 @@ struct CalendarView: View {
                     sharedMemberIDs: memberIDs
                 )
             }
-                .presentationDetents([.height(565)])
+                .presentationDetents([.height(600)])
                 .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $isDaySchedulePresented) {
             DayScheduleSheet(
                 day: scheduleDraftDay,
                 dateTitle: scheduleDraftDateTitle,
+                isToday: calendar.isDateInToday(scheduleDraftDate),
                 events: eventsByDay(for: scheduleDraftMonth)[scheduleDraftDay] ?? [],
                 avatarColors: avatarColors(for:),
                 onAdd: {
@@ -425,7 +443,7 @@ struct CalendarView: View {
     /// 버튼/월 선택 시트에서 특정 달로 넘어갈 때, 이어붙인 스크롤 달력에서 그 달까지 스크롤합니다.
     private func scrollToMonth(_ month: Date) {
         let target = monthsWindow.first { calendar.isDate($0, equalTo: month, toGranularity: .month) } ?? month
-        withAnimation(.easeInOut(duration: 0.3)) {
+        withAnimation(MoilMotion.page) {
             scrollPositionMonth = target
         }
     }
@@ -616,9 +634,11 @@ struct CalendarView: View {
             calendarDay(day, month: month, events: events[day] ?? [])
         } else {
             let date = calendar.date(byAdding: .day, value: day - 1, to: firstDay(of: month)) ?? month
+            // 이번 달 날짜와 같은 글자 크기·32pt 칸을 써야 앞뒤 달 숫자가 같은 줄 높이에 맞춰집니다.
             Text("\(calendar.component(.day, from: date))")
-                .font(MoilTypography.regular(16))
+                .font(MoilTypography.regular(15))
                 .foregroundStyle(MoilColor.textPrimary.opacity(0.32))
+                .frame(width: 32, height: 32, alignment: .center)
                 .frame(maxWidth: .infinity, minHeight: dayCellHeight, alignment: .top)
         }
     }
@@ -636,6 +656,7 @@ struct CalendarView: View {
 
     private func calendarDay(_ day: Int, month: Date, events: [CalendarEvent]) -> some View {
         let isSelected = selectedDay == day && calendar.isDate(selectedDayMonth, equalTo: month, toGranularity: .month)
+        let isToday = calendar.isDateInToday(calendar.date(bySetting: .day, value: day, of: firstDay(of: month)) ?? firstDay(of: month))
         let hiddenEventCount = max(events.count - maxVisibleEventsPerDay, 0)
         return Button {
             scheduleDraftDay = day
@@ -649,12 +670,19 @@ struct CalendarView: View {
             }
         } label: {
             VStack(alignment: .center, spacing: 8) {
+                // 오늘은 선택 여부와 상관없이 항상 채운 동그라미로 표시하고,
+                // 다른 날을 고르면 그 날에는 테두리 동그라미만 그려 오늘 표시가 사라지지 않게 합니다.
                 Text("\(day)")
-                    .font(MoilTypography.regular(15))
-                    .foregroundStyle(isSelected ? Color.white : dayNumberColor(day: day, month: month))
+                    .font(isToday ? MoilTypography.bold(15) : MoilTypography.regular(15))
+                    .foregroundStyle(isToday ? Color.white : dayNumberColor(day: day, month: month))
                     .frame(width: 32, height: 32, alignment: .center)
-                    .background(isSelected ? MoilColor.primary : .clear)
+                    .background(isToday ? MoilColor.primary : .clear)
                     .clipShape(Circle())
+                    .overlay {
+                        if isSelected && !isToday {
+                            Circle().strokeBorder(MoilColor.primary, lineWidth: 1.5)
+                        }
+                    }
                 // 일정 칩끼리 너무 붙어 있으면 서로 구분이 어려워, 칩 사이를 조금 띄웁니다.
                 VStack(spacing: 4) {
                     ForEach(events.prefix(maxVisibleEventsPerDay)) { event in
@@ -692,7 +720,8 @@ struct CalendarView: View {
             .minimumScaleFactor(0.75)
             .padding(.horizontal, 4)
             // 단일·기간 일정 모두 같은 칩 규격을 사용해 여러 일정이 쌓여도 정렬이 유지됩니다.
-            .frame(maxWidth: .infinity, minHeight: 18, maxHeight: 18, alignment: .leading)
+            // 하루짜리 일정은 날짜 숫자와 같은 가운데에, 여러 날 일정은 시작 칸 왼쪽에 제목을 둡니다.
+            .frame(maxWidth: .infinity, minHeight: 18, maxHeight: 18, alignment: startsSegment && endsSegment ? .center : .leading)
             .background(event.color.opacity(0.45))
             .clipShape(
                 UnevenRoundedRectangle(
@@ -702,6 +731,10 @@ struct CalendarView: View {
                     topTrailingRadius: endsSegment ? 4 : 0
                 )
             )
+            // 옆 날짜 칩과 맞붙어 한 덩어리로 보이지 않게, 일정이 시작·끝나는 쪽만 살짝 띄웁니다.
+            // 기간 일정이 이어지는 쪽은 붙여 둬서 한 줄로 이어져 보이게 합니다.
+            .padding(.leading, startsSegment ? 2 : 0)
+            .padding(.trailing, endsSegment ? 2 : 0)
     }
 
 }
@@ -1029,6 +1062,8 @@ private enum KoreanHoliday {
 private struct DayScheduleSheet: View {
     let day: Int
     let dateTitle: String
+    /// 고른 날짜가 오늘일 때만 '오늘' 표시를 붙입니다(전에는 어느 날짜든 항상 붙었습니다).
+    let isToday: Bool
     let events: [CalendarEvent]
     let avatarColors: (CalendarEvent) -> [Color]
     let onAdd: () -> Void
@@ -1036,28 +1071,25 @@ private struct DayScheduleSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(dateTitle)
-                        .font(MoilTypography.bold(18))
-                    Text("• 오늘")
+            // 다른 팝업과 같은 피라미드 배치: 날짜는 위 가운데, 추가 버튼은 아래 줄 오른쪽입니다.
+            MoilSheetHeader(
+                title: dateTitle,
+                subtitle: isToday ? "오늘" : nil,
+                trailing: .add(action: onAdd)
+            )
+
+            if events.isEmpty {
+                VStack(spacing: 8) {
+                    Text("등록된 일정이 없어요")
+                        .font(MoilTypography.semibold(16))
+                        .foregroundStyle(MoilColor.textPrimary)
+                    Text("오른쪽 위 + 버튼으로 일정을 추가해보세요")
                         .font(MoilTypography.regular(13))
                         .foregroundStyle(MoilColor.textSecondary)
                 }
-                Spacer()
-                // 원 배경이 있으면 버튼만 혼자 커 보여, 플러스 기호만 남기고 누르는 영역은 그대로 둡니다.
-                Button(action: onAdd) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 20, weight: .regular))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .foregroundStyle(MoilColor.textPrimary)
-                .accessibilityLabel("일정 추가")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.bottom, 40)
             }
-            .padding(.horizontal, 28)
-            .padding(.top, MoilSheetMetrics.headerTopPadding)
-            .padding(.bottom, 12)
 
             // 한 줄 높이가 커서 일정이 몇 개만 넘어도 고정 높이 시트 밖으로 잘렸습니다.
             // 목록만 스크롤되게 해 날짜 제목과 추가 버튼은 위에 고정합니다.
@@ -1100,7 +1132,7 @@ private struct DayScheduleSheet: View {
                 }
             }
         }
-        .background(MoilColor.surface)
+        .moilSheetBackground()
     }
 
     /// 상세를 열지 않아도 알 수 있게 위치와 메모 첫 줄을 한 줄로 이어 보여줍니다. 둘 다 없으면 생략합니다.
@@ -1169,22 +1201,28 @@ private struct ScheduleComposerView: View {
     }
 
     var body: some View {
-        Group {
+        ZStack {
             switch composerMode {
             case .form:
                 formContent
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .offset(x: -24)),
+                        removal: .opacity.combined(with: .offset(x: -24))
+                    ))
             case .date:
                 ScheduleDateRangeInputSheet(
                     startDate: $startDate,
                     endDate: $endDate,
                     onClose: { composerMode = .form }
                 )
+                .transition(.opacity.combined(with: .offset(x: 24)))
             case .time:
                 ScheduleTimeInputSheet(
                     startTime: $startTime,
                     endTime: $endTime,
                     onClose: { composerMode = .form }
                 )
+                .transition(.opacity.combined(with: .offset(x: 24)))
             case .location:
                 ScheduleTextInputSheet(
                     title: "위치",
@@ -1193,6 +1231,7 @@ private struct ScheduleComposerView: View {
                     allowsMultipleLines: false,
                     onClose: { composerMode = .form }
                 )
+                .transition(.opacity.combined(with: .offset(x: 24)))
             case .memo:
                 ScheduleTextInputSheet(
                     title: "메모",
@@ -1201,9 +1240,14 @@ private struct ScheduleComposerView: View {
                     allowsMultipleLines: true,
                     onClose: { composerMode = .form }
                 )
+                .transition(.opacity.combined(with: .offset(x: 24)))
             }
         }
-        .background(MoilColor.surface)
+        // 폼과 날짜·시간·위치·메모 입력 화면이 툭 바뀌지 않도록, 옆으로 살짝 밀리며 겹쳐 전환합니다.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .transition(.identity)
+        .animation(MoilMotion.page, value: composerMode)
+        .moilSheetBackground()
         // 입력 화면도 같은 시트 안이라, 쓸어내리면 작성 중인 일정 전체가 닫혔습니다.
         // 폼이 아닐 때는 취소/완료로만 돌아가게 막습니다.
         .interactiveDismissDisabled(composerMode != .form)
@@ -1211,11 +1255,10 @@ private struct ScheduleComposerView: View {
 
     private var formContent: some View {
         VStack(spacing: 0) {
-            HStack {
-                Button("취소", action: dismiss.callAsFunction)
-                    .foregroundStyle(MoilColor.textSecondary)
-                Spacer()
-                Button("저장") {
+            MoilSheetHeader(
+                title: "새 일정",
+                leading: .cancel(action: dismiss.callAsFunction),
+                trailing: .confirm("저장", isEnabled: canSave) {
                     onSave(
                         startDate,
                         endDate,
@@ -1229,25 +1272,12 @@ private struct ScheduleComposerView: View {
                     )
                     dismiss()
                 }
-                    .font(MoilTypography.bold(16))
-                    .foregroundStyle(canSave ? MoilColor.primary : MoilColor.textTertiary)
-                    .disabled(!canSave)
-            }
-            // 끌기 표시줄·입력칸과 붙어 보이지 않게 모든 입력 팝업의 취소/완료 줄을 같은 높이로 내립니다.
-            .padding(.horizontal, 18)
-            .padding(.top, MoilSheetMetrics.headerTopPadding)
-            .padding(.bottom, MoilSheetMetrics.headerBottomPadding)
+            )
 
             ScrollView {
                 VStack(spacing: 0) {
                     TextField("일정 제목", text: $title)
                         .moilField(background: MoilColor.popupField)
-                        .overlay {
-                            // 라이트모드에서는 팝업 배경과 필드 배경이 같은 색이라 입력칸이 안 보였습니다.
-                            // 자연스러운 긴 원형 외곽선을 더해 경계를 눈에 띄게 합니다.
-                            RoundedRectangle(cornerRadius: 14)
-                                .stroke(MoilColor.textPrimary.opacity(0.16), lineWidth: 1)
-                        }
                         .padding(.bottom, 8)
 
                     ScheduleRow(title: "날짜", value: Self.displayDateRange(start: startDate, end: endDate))
@@ -1293,7 +1323,7 @@ private struct ScheduleComposerView: View {
                             ForEach(members) { member in
                                 Button { toggle(member.id) } label: {
                                     VStack(spacing: 6) {
-                                        MoilAvatar(color: MoilAvatarColor.color(for: member.colorId), size: 44)
+                                        MoilAvatar(colorId: member.colorId, imagePath: nil, size: 44)
                                             .overlay { Circle().stroke(selectedMemberIDs.contains(member.id) ? MoilColor.primary : .clear, lineWidth: 3).padding(-4) }
                                         Text(member.nickname).font(MoilTypography.regular(11)).foregroundStyle(MoilColor.textSecondary)
                                     }
@@ -1305,7 +1335,7 @@ private struct ScheduleComposerView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 24)
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, MoilSheetHeader.horizontalPadding)
             }
         }
     }
@@ -1344,11 +1374,6 @@ private struct ScheduleComposerView: View {
 }
 
 /// 캘린더 팝업 머리 영역 여백입니다. 끌기 표시줄과 취소/완료 줄, 그리고 첫 입력칸 사이를 띄웁니다.
-private enum MoilSheetMetrics {
-    static let headerTopPadding: CGFloat = 28
-    static let headerBottomPadding: CGFloat = 28
-}
-
 private enum ComposerMode {
     case form
     case date
@@ -1366,6 +1391,7 @@ private struct ScheduleTextInputSheet: View {
     let allowsMultipleLines: Bool
     let onClose: () -> Void
     @State private var draft: String
+    @FocusState private var isFocused: Bool
 
     init(title: String, placeholder: String, text: Binding<String>, allowsMultipleLines: Bool, onClose: @escaping () -> Void) {
         self.title = title
@@ -1378,38 +1404,26 @@ private struct ScheduleTextInputSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Button("취소", action: onClose)
-                    .foregroundStyle(MoilColor.textSecondary)
-                Spacer()
-                Text(title).font(MoilTypography.semibold(16))
-                Spacer()
-                Button("완료") {
+            MoilSheetHeader(
+                title: title,
+                leading: .cancel(action: onClose),
+                trailing: .confirm {
                     text = draft
                     onClose()
                 }
-                    .font(MoilTypography.bold(16))
-                    .foregroundStyle(MoilColor.primary)
-            }
-            .padding(.horizontal, 28)
-            .padding(.top, MoilSheetMetrics.headerTopPadding)
-            .padding(.bottom, 8)
+            )
 
             TextField(placeholder, text: $draft, axis: allowsMultipleLines ? .vertical : .horizontal)
                 .lineLimit(allowsMultipleLines ? 3...6 : 1...1)
                 // 여러 줄 입력칸은 글자가 칸 위쪽에 붙어 보여, 한 줄 입력칸과 같은 위아래 여백을 줍니다.
                 .padding(.vertical, allowsMultipleLines ? 16 : 0)
                 .moilField(background: MoilColor.popupField)
-                .overlay {
-                    // 일정 제목 입력칸과 같은 외곽선으로 팝업 배경과 입력칸을 구분합니다.
-                    RoundedRectangle(cornerRadius: 14)
-                        .stroke(MoilColor.textPrimary.opacity(0.16), lineWidth: 1)
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 36)
+                .padding(.horizontal, MoilSheetHeader.horizontalPadding)
+                .focused($isFocused)
+                .onAppear { isFocused = true }
             Spacer()
         }
-        .background(MoilColor.surface)
+        .moilSheetBackground()
     }
 }
 
@@ -1437,23 +1451,15 @@ private struct MonthYearPickerSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Button("취소", action: onClose)
-                    .foregroundStyle(MoilColor.textSecondary)
-                Spacer()
-                Text("연도 및 월").font(MoilTypography.semibold(16))
-                Spacer()
-                Button("완료") {
+            MoilSheetHeader(
+                title: "연도 및 월",
+                leading: .cancel(action: onClose),
+                trailing: .confirm {
                     if let date = calendar.date(from: DateComponents(year: selectedYear, month: selectedMonth, day: 1)) {
                         onSelect(date)
                     }
                 }
-                    .font(MoilTypography.bold(16))
-                    .foregroundStyle(MoilColor.primary)
-            }
-            .padding(.horizontal, 28)
-            .padding(.top, MoilSheetMetrics.headerTopPadding)
-            .padding(.bottom, 8)
+            )
 
             HStack(spacing: 0) {
                 Picker("연도", selection: $selectedYear) {
@@ -1473,7 +1479,7 @@ private struct MonthYearPickerSheet: View {
 
             Spacer()
         }
-        .background(MoilColor.surface)
+        .moilSheetBackground()
     }
 }
 
@@ -1520,13 +1526,10 @@ private struct ScheduleDateRangeInputSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Button("취소", action: onClose)
-                    .foregroundStyle(MoilColor.textSecondary)
-                Spacer()
-                Text("날짜").font(MoilTypography.semibold(16))
-                Spacer()
-                Button("완료") {
+            MoilSheetHeader(
+                title: "날짜",
+                leading: .cancel(action: onClose),
+                trailing: .confirm {
                     let days = selectedDays
                     if let first = days.first {
                         startDate = first
@@ -1534,12 +1537,7 @@ private struct ScheduleDateRangeInputSheet: View {
                     }
                     onClose()
                 }
-                    .font(MoilTypography.bold(16))
-                    .foregroundStyle(MoilColor.primary)
-            }
-            .padding(.horizontal, 28)
-            .padding(.top, MoilSheetMetrics.headerTopPadding)
-            .padding(.bottom, 24)
+            )
 
             HStack {
                 Button { moveMonth(-1) } label: { Image(systemName: "chevron.left") }
@@ -1578,7 +1576,7 @@ private struct ScheduleDateRangeInputSheet: View {
                 .padding(.top, 18)
             Spacer()
         }
-        .background(MoilColor.surface)
+        .moilSheetBackground()
     }
 
     private var selectionHint: String {
@@ -1632,19 +1630,7 @@ private struct ScheduleTimeInputSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Button("취소", action: onClose)
-                    .foregroundStyle(MoilColor.textSecondary)
-                Spacer()
-                Text("시간").font(MoilTypography.semibold(16))
-                Spacer()
-                Button("완료", action: onClose)
-                    .font(MoilTypography.bold(16))
-                    .foregroundStyle(MoilColor.primary)
-            }
-            .padding(.horizontal, 28)
-            .padding(.top, MoilSheetMetrics.headerTopPadding)
-            .padding(.bottom, 8)
+            MoilSheetHeader(title: "시간", leading: .cancel(action: onClose), trailing: .confirm(action: onClose))
 
             HStack(spacing: 10) {
                 timeOption(title: "시작 시간", value: displayTime(startTime), isSelected: !isEditingEndTime) {
@@ -1654,8 +1640,7 @@ private struct ScheduleTimeInputSheet: View {
                     isEditingEndTime = true
                 }
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 36)
+            .padding(.horizontal, MoilSheetHeader.horizontalPadding)
 
             Group {
                 if isEditingEndTime {
@@ -1671,7 +1656,7 @@ private struct ScheduleTimeInputSheet: View {
             .padding(.top, 16)
             Spacer()
         }
-        .background(MoilColor.surface)
+        .moilSheetBackground()
     }
 
     private func timeOption(title: String, value: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
@@ -1725,6 +1710,7 @@ private struct EventEditorView: View {
     @State private var attendingCount: Int
     @State private var isSubmittingAttendance = false
     @State private var attendeeColors: [Color] = []
+    @State private var isConfirmingDelete = false
 
     init(
         event: CalendarEvent,
@@ -1787,8 +1773,12 @@ private struct EventEditorView: View {
                 Button(action: dismiss.callAsFunction) {
                     Image(systemName: "xmark")
                         .font(.system(size: 17, weight: .semibold))
+                        .frame(width: 44, height: 44, alignment: .trailing)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(MoilPressableStyle())
                 .foregroundStyle(MoilColor.textSecondary)
+                .accessibilityLabel("닫기")
             }
             .padding(.bottom, 18)
 
@@ -1855,14 +1845,23 @@ private struct EventEditorView: View {
                 .disabled(isEditing && trimmedTitle.isEmpty)
                 .frame(maxWidth: .infinity).frame(height: 48)
                 .background(MoilColor.textPrimary.opacity(0.07)).clipShape(RoundedRectangle(cornerRadius: 12))
-                Button("삭제", role: .destructive) { onDelete(); dismiss() }
+                .buttonStyle(MoilPressableStyle(scale: 0.98))
+                // 한 번 잘못 눌러도 일정이 바로 지워지지 않도록 한 번 더 묻습니다.
+                Button("삭제", role: .destructive) { isConfirmingDelete = true }
                     .frame(maxWidth: .infinity).frame(height: 48)
                     .background(MoilColor.error.opacity(0.25)).clipShape(RoundedRectangle(cornerRadius: 12))
+                    .buttonStyle(MoilPressableStyle(scale: 0.98))
             }
+        }
+        .confirmationDialog("이 일정을 삭제할까요?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
+            Button("삭제", role: .destructive) { onDelete(); dismiss() }
+            Button("취소", role: .cancel) { }
+        } message: {
+            Text("삭제한 일정은 되돌릴 수 없어요.")
         }
         .foregroundStyle(MoilColor.textPrimary)
         .padding(24)
-        .background(MoilColor.surface)
+        .moilSheetBackground()
         .task { await reloadAttendees() }
     }
 
@@ -1932,14 +1931,14 @@ private struct ScheduleSearchView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                MoilSheetHeader(title: "일정 검색", leading: .back(action: dismiss.callAsFunction))
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(MoilColor.textTertiary)
-                    TextField("일정 검색", text: $query)
+                    TextField("제목·장소·이름으로 찾기", text: $query)
                 }
                 .moilField()
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
+                .padding(.horizontal, MoilSheetHeader.horizontalPadding)
 
                 if filteredEvents.isEmpty {
                     Spacer()
@@ -1981,16 +1980,7 @@ private struct ScheduleSearchView: View {
                 }
             }
             .background(MoilColor.background.ignoresSafeArea())
-            .navigationTitle("일정 검색")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(action: dismiss.callAsFunction) {
-                        Image(systemName: "chevron.left")
-                            .foregroundStyle(MoilColor.textPrimary)
-                    }
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
         }
         .preferredColorScheme(isDarkMode ? .dark : .light)
         .task(id: "\(groupId ?? "")-\(month)") {

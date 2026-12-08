@@ -20,13 +20,15 @@ struct MoilPrimaryButton: View {
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
             .frame(height: 54)
-            .contentShape(Rectangle())
+            // 배경까지 버튼 라벨에 넣어야 눌림 효과가 글자만이 아니라 버튼 전체에 함께 적용됩니다.
+            .background(isEnabled ? MoilColor.primary : MoilColor.primary.opacity(0.78))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .contentShape(RoundedRectangle(cornerRadius: 14))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(MoilPressableStyle(scale: 0.98))
         .frame(maxWidth: .infinity)
-        .background(isEnabled ? MoilColor.primary : MoilColor.primary.opacity(0.78))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .contentShape(RoundedRectangle(cornerRadius: 14))
         .disabled(!isEnabled || isLoading)
+        .animation(MoilMotion.quick, value: isEnabled)
+        .animation(MoilMotion.quick, value: isLoading)
     }
 }
