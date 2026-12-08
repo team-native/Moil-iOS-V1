@@ -122,13 +122,17 @@ final class MoilGroupStore: ObservableObject {
     /// 기본 프로필과 같은 모습이 되도록 내가 속한 모든 그룹의 내 프로필 색을 맞춥니다.
     /// 그룹 안 프로필은 색으로만 표시하므로 사진 경로는 보내지 않고, 그룹별 닉네임은 그대로 둡니다.
     /// 그룹 하나가 실패해도 나머지 그룹은 계속 맞춥니다.
-    func syncMyProfileColor(_ colorId: String?, except excludedGroupId: String? = nil, using service: MoilAPIService) async {
+    /// `nickname`을 주면 이름도 함께 맞춥니다(그룹 닉네임은 10자 제한).
+    func syncMyProfileColor(_ colorId: String?, nickname: String? = nil, except excludedGroupId: String? = nil, using service: MoilAPIService) async {
         guard let colorId, !colorId.isEmpty else { return }
+        let groupNickname = nickname.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(10)) }.flatMap { $0.isEmpty ? nil : $0 }
         for group in groups where group.id != excludedGroupId {
             var me = members(for: group.id).first(where: \.isMe)
             if me == nil { me = (try? await loadMembers(groupId: group.id, using: service))?.first(where: \.isMe) }
-            guard let me, me.colorId?.uppercased() != colorId.uppercased() || me.imagePath != nil else { continue }
-            _ = try? await service.updateMyProfile(groupId: group.id, nickname: me.nickname, colorId: colorId, imagePath: nil)
+            guard let me else { continue }
+            let targetNickname = groupNickname ?? me.nickname
+            guard me.colorId?.uppercased() != colorId.uppercased() || me.imagePath != nil || me.nickname != targetNickname else { continue }
+            _ = try? await service.updateMyProfile(groupId: group.id, nickname: targetNickname, colorId: colorId, imagePath: nil)
             _ = try? await loadMembers(groupId: group.id, using: service)
         }
     }

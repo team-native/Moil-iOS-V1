@@ -19,14 +19,21 @@ struct EditMemberProfileView: View {
     @StateObject private var draft: MoilProfileDraft
     @State private var errorMessage: String?
     @State private var isSaving = false
+    /// 화면을 열 때의 값입니다. 바뀐 게 없으면 저장해도 서버에 보내지 않습니다.
+    private let initialNickname: String
+    private let initialColorId: String?
+    private let initialImagePath: String?
 
     init(target: Target, currentNickname: String, currentColorId: String?, currentImagePath: String? = nil) {
         self.target = target
         _nickname = State(initialValue: currentNickname)
+        initialNickname = currentNickname.trimmingCharacters(in: .whitespacesAndNewlines)
         // 그룹 안 프로필은 색만 쓰므로 그룹 프로필을 고칠 때는 사진을 불러오지 않습니다.
         let isGroup: Bool
         if case .group = target { isGroup = true } else { isGroup = false }
         _draft = StateObject(wrappedValue: MoilProfileDraft(colorId: currentColorId, imagePath: isGroup ? nil : currentImagePath))
+        initialImagePath = isGroup ? nil : currentImagePath?.nilIfEmptyProfileValue
+        initialColorId = currentColorId?.uppercased().nilIfEmptyProfileValue
     }
 
     private var trimmedNickname: String {
@@ -45,34 +52,27 @@ struct EditMemberProfileView: View {
         (1...maxLength).contains(trimmedNickname.count)
     }
 
+    /// 이름·색·사진 중 하나라도 바뀌었는지 봅니다.
+    private var hasChanges: Bool {
+        if trimmedNickname != initialNickname { return true }
+        if draft.requestImagePath != initialImagePath { return true }
+        // 사진 프로필은 색을 서버가 사진에서 정하므로 사진이 같으면 색은 비교하지 않습니다.
+        guard draft.requestImagePath == nil else { return false }
+        return draft.requestColorId?.uppercased() != initialColorId
+    }
+
     private var canSave: Bool { isValidNickname && !isSaving && !draft.isUploading }
 
     var body: some View {
         VStack(spacing: 0) {
             MoilSheetHeader(
-                title: isAccount ? "기본 프로필 수정" : "그룹 프로필 수정",
-                subtitle: isAccount
-                    ? "바꾸면 모든 그룹 프로필도 같은 색으로 바뀌어요. 사진이면 사진의 대표색을 써요."
-                    : "바꾸면 기본 프로필과 다른 그룹 프로필도 같은 색으로 바뀌어요.",
+                title: "프로필 수정",
                 leading: .cancel(action: dismiss.callAsFunction)
             )
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
-                    ProfilePickerSection(draft: draft, allowsPhoto: isAccount)
-
-                    Text(isAccount ? "이름" : "닉네임")
-                        .font(MoilTypography.semibold(12))
-                        .foregroundStyle(MoilColor.textTertiary)
-                        .padding(.top, 32)
-                        .padding(.bottom, 10)
-                    MoilValidatedField(state: nicknameState) {
-                        TextField(isAccount ? "이름 입력" : "닉네임 입력", text: $nickname)
-                            .moilField()
-                    }
-                    .onChange(of: nickname) { _, value in
-                        if value.count > maxLength { nickname = String(value.prefix(maxLength)) }
-                    }
+                    ProfilePickerSection(draft: draft, allowsPhoto: isAccount, nameField: AnyView(nameField))
                 }
                 .padding(.horizontal, MoilSheetHeader.horizontalPadding)
                 .padding(.bottom, 24)
@@ -104,12 +104,34 @@ struct EditMemberProfileView: View {
         }
     }
 
+    private var nameField: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(isAccount ? "이름" : "닉네임")
+                .font(MoilTypography.semibold(12))
+                .foregroundStyle(MoilColor.textTertiary)
+                .padding(.bottom, 10)
+            MoilValidatedField(state: nicknameState) {
+                TextField(isAccount ? "이름 입력" : "닉네임 입력", text: $nickname)
+                    .moilField()
+            }
+            .onChange(of: nickname) { _, value in
+                if value.count > maxLength { nickname = String(value.prefix(maxLength)) }
+            }
+        }
+    }
+
     private var nicknameState: MoilFieldState {
         guard !nickname.isEmpty, !isValidNickname else { return .neutral }
         return .failure(isAccount ? "이름을 입력해주세요." : "닉네임은 1자 이상 10자 이하로 입력해주세요.")
     }
 
     private func save() {
+        // 아무것도 안 바꾸고 저장하면 서버에 같은 값을 다시 보내지 않고 닫습니다.
+        // 같은 값을 다시 보낼 때 서버가 오류를 돌려주는 계정이 있었습니다.
+        guard hasChanges else {
+            dismiss()
+            return
+        }
         Task {
             isSaving = true
             defer { isSaving = false }
@@ -132,8 +154,8 @@ struct EditMemberProfileView: View {
                         colorId: draft.requestColorId,
                         imagePath: draft.requestImagePath
                     )
-                    // 사진이면 서버가 정한 대표색으로 모든 그룹 프로필 색을 맞춥니다.
-                    await groupStore.syncMyProfileColor(sessionStore.accountProfile?.defaultColorId, using: sessionStore.service())
+                    // 모든 그룹 프로필을 같은 이름·색으로 맞춥니다. 사진이면 서버가 정한 대표색을 씁니다.
+                    await groupStore.syncMyProfileColor(sessionStore.accountProfile?.defaultColorId, nickname: trimmedNickname, using: sessionStore.service())
                 }
                 dismiss()
             } catch {
@@ -147,4 +169,8 @@ struct EditMemberProfileView: View {
     EditMemberProfileView(target: .group("1"), currentNickname: "나", currentColorId: "GREEN")
         .environmentObject(MoilGroupStore())
         .environmentObject(MoilSessionStore())
+}
+
+private extension String {
+    var nilIfEmptyProfileValue: String? { isEmpty ? nil : self }
 }
