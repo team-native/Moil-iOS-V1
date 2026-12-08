@@ -720,7 +720,8 @@ struct CalendarView: View {
             .minimumScaleFactor(0.75)
             .padding(.horizontal, 4)
             // 단일·기간 일정 모두 같은 칩 규격을 사용해 여러 일정이 쌓여도 정렬이 유지됩니다.
-            .frame(maxWidth: .infinity, minHeight: 18, maxHeight: 18, alignment: .leading)
+            // 하루짜리 일정은 날짜 숫자와 같은 가운데에, 여러 날 일정은 시작 칸 왼쪽에 제목을 둡니다.
+            .frame(maxWidth: .infinity, minHeight: 18, maxHeight: 18, alignment: startsSegment && endsSegment ? .center : .leading)
             .background(event.color.opacity(0.45))
             .clipShape(
                 UnevenRoundedRectangle(
