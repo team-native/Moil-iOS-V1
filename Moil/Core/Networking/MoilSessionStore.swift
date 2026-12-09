@@ -101,15 +101,6 @@ final class MoilSessionStore: ObservableObject {
         accountProfile = try await service().updateDefaultProfile(name: name, colorId: colorId, imagePath: imagePath)
     }
 
-    /// 그룹 프로필과 기본 프로필은 항상 같은 모습을 유지합니다. 그룹에서 색을 바꾸면 기본 프로필도 그 색으로 맞춥니다.
-    /// 기본 프로필이 사진이고 그 대표색이 이미 같은 색이면 사진은 그대로 둡니다.
-    /// 그룹 쪽 저장은 이미 끝난 뒤라, 여기서 실패해도 사용자에게 오류로 알리지 않습니다.
-    func syncDefaultProfileColor(_ colorId: String?) async {
-        guard let colorId, !colorId.isEmpty, let profile = accountProfile,
-              profile.defaultColorId?.uppercased() != colorId.uppercased() else { return }
-        try? await updateDefaultProfile(name: profile.name, colorId: colorId, imagePath: nil)
-    }
-
     func clear() {
         accessToken = nil
         refreshToken = nil

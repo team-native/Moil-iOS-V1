@@ -75,12 +75,9 @@ struct CreateGroupView: View {
                     name: trimmedName,
                     nickname: creatorNickname,
                     colorId: draft.requestColorId,
-                    imagePath: nil,
+                    imagePath: draft.requestImagePath,
                     using: sessionStore.service()
                 )
-                // 그룹 프로필과 기본 프로필, 다른 그룹 프로필을 모두 같은 색으로 맞춥니다.
-                await sessionStore.syncDefaultProfileColor(draft.requestColorId)
-                await groupStore.syncMyProfileColor(draft.requestColorId, except: groupStore.selectedGroupId, using: sessionStore.service())
                 didCreateGroup = true
             } catch {
                 errorMessage = error.userFacingMessage
@@ -98,8 +95,8 @@ struct CreateGroupView: View {
     private func applyDefaultProfile() async {
         await sessionStore.loadAccountProfile()
         guard let profile = sessionStore.accountProfile else { return }
-        // 그룹 안 프로필은 색만 쓰므로, 기본 프로필이 사진이면 그 대표색을 가져옵니다.
-        draft.prefill(colorId: profile.defaultColorId, imagePath: nil)
+        // 처음에는 기본 프로필(사진이면 사진)을 그대로 쓰고, 원하면 색으로 바꿀 수 있습니다.
+        draft.prefill(colorId: profile.defaultColorId, imagePath: profile.defaultImagePath)
         draft.setCurrent(colorId: profile.defaultColorId, imagePath: profile.defaultImagePath)
     }
 

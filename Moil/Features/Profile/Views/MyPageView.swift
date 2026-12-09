@@ -45,12 +45,12 @@ struct MyPageView: View {
         NavigationStack {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
-                // 기본 프로필 하나를 모든 그룹에서 같이 씁니다(그룹 안에서는 색으로 보입니다).
+                // 헤더는 계정 기본 프로필(이름·사진·색)입니다. 그룹별 프로필은 "내 그룹"에서 그룹에 들어가 바꿉니다.
                 HStack(spacing: 14) {
                     MoilAvatar(colorId: sessionStore.accountProfile?.defaultColorId, imagePath: sessionStore.accountProfile?.defaultImagePath, size: 56)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(sessionStore.accountProfile?.name ?? "나").font(MoilTypography.bold(21))
-                        Text("모든 그룹에서 같은 프로필을 써요").font(MoilTypography.regular(12)).foregroundStyle(MoilColor.textTertiary)
+                        Text("기본 프로필").font(MoilTypography.regular(12)).foregroundStyle(MoilColor.textTertiary)
                     }
                     Spacer()
                     Button { profileEditTarget = .account } label: {

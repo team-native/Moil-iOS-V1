@@ -119,29 +119,46 @@ final class MoilGroupStore: ObservableObject {
         _ = try? await loadMembers(groupId: groupId, using: service)
     }
 
-    /// 기본 프로필과 같은 모습이 되도록 내가 속한 모든 그룹의 내 프로필 색을 맞춥니다.
-    /// 그룹 안 프로필은 색으로만 표시하므로 사진 경로는 보내지 않고, 그룹별 닉네임은 그대로 둡니다.
+    /// 기본 프로필을 바꾼 뒤, 그 전 기본 프로필을 그대로 쓰던 그룹의 내 프로필만 새 기본 프로필로 바꿉니다.
+    /// 그룹에서 색을 따로 고른 경우는 건드리지 않습니다. 닉네임은 예전 이름과 같았던 경우에만 새 이름으로 맞춥니다.
     /// 그룹 하나가 실패해도 나머지 그룹은 계속 맞춥니다.
-    /// `nickname`을 주면 이름도 함께 맞춥니다(그룹 닉네임은 10자 제한).
-    func syncMyProfileColor(_ colorId: String?, nickname: String? = nil, except excludedGroupId: String? = nil, using service: MoilAPIService) async {
-        guard let colorId, !colorId.isEmpty else { return }
-        let groupNickname = nickname.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(10)) }.flatMap { $0.isEmpty ? nil : $0 }
-        for group in groups where group.id != excludedGroupId {
+    func syncGroupsUsingDefaultProfile(
+        previous: MoilAccountProfile,
+        colorId: String?,
+        imagePath: String?,
+        name: String,
+        using service: MoilAPIService
+    ) async {
+        let previousImage = previous.defaultImagePath.flatMap { $0.isEmpty ? nil : $0 }
+        let previousColor = previous.defaultColorId?.uppercased()
+        let previousNickname = String(previous.name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(10))
+        let newNickname = String(name.prefix(10))
+        for group in groups {
             var me = members(for: group.id).first(where: \.isMe)
             if me == nil { me = (try? await loadMembers(groupId: group.id, using: service))?.first(where: \.isMe) }
             guard let me else { continue }
-            let targetNickname = groupNickname ?? me.nickname
-            guard me.colorId?.uppercased() != colorId.uppercased() || me.imagePath != nil || me.nickname != targetNickname else { continue }
-            _ = try? await service.updateMyProfile(groupId: group.id, nickname: targetNickname, colorId: colorId, imagePath: nil)
+            let usesDefault: Bool
+            if let previousImage {
+                usesDefault = me.imagePath == previousImage
+            } else {
+                usesDefault = me.imagePath == nil && me.colorId?.uppercased() == previousColor
+            }
+            guard usesDefault else { continue }
+            let nickname = me.nickname == previousNickname && !newNickname.isEmpty ? newNickname : me.nickname
+            let unchanged = me.imagePath == imagePath
+                && (imagePath != nil || me.colorId?.uppercased() == colorId?.uppercased())
+                && me.nickname == nickname
+            guard !unchanged else { continue }
+            _ = try? await service.updateMyProfile(groupId: group.id, nickname: nickname, colorId: colorId, imagePath: imagePath)
             _ = try? await loadMembers(groupId: group.id, using: service)
         }
     }
 
-    /// 그룹 응답에 색상이 없으면 그 그룹에서 내가 고른 색을 그룹 색으로 씁니다.
+    /// 그룹 색(그룹 이름 앞 점)은 그 그룹에서 쓰는 내 프로필 색입니다. 구성원 목록을 새로 받을 때마다 맞춥니다.
     private func applyMyColor(groupId: String, members: [MoilRemoteMember]) {
         guard let index = groups.firstIndex(where: { $0.id == groupId }),
-              groups[index].colorId?.isEmpty ?? true,
-              let myColorId = members.first(where: \.isMe)?.colorId else { return }
+              let myColorId = members.first(where: \.isMe)?.colorId, !myColorId.isEmpty,
+              groups[index].colorId?.uppercased() != myColorId.uppercased() else { return }
         groups[index].colorId = myColorId
     }
 
