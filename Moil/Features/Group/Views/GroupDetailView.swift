@@ -14,12 +14,14 @@ struct GroupDetailView: View {
     @State private var isLoading = true
     @State private var isLeavingGroup = false
     @State private var errorMessage: String?
+    @State private var isEditingMyProfile = false
 
     var onLeave: () -> Void = { }
 
     private var group: MoilGroup? { groupStore.selectedGroup }
     private var groupID: String? { group?.id }
     private var groupName: String { group?.name ?? "그룹" }
+    private var me: MoilRemoteMember? { members.first(where: \.isMe) }
     private var monthRequest: String {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
@@ -54,6 +56,34 @@ struct GroupDetailView: View {
                 }
                 .foregroundStyle(MoilColor.groupDetailTextPrimary)
                 .safeAreaPadding(.top, 22)
+
+                if let me {
+                    Text("이 그룹에서 쓰는 내 프로필")
+                        .font(MoilTypography.semibold(12))
+                        .foregroundStyle(MoilColor.groupDetailTextSecondary)
+                        .padding(.top, 17)
+                        .padding(.bottom, 10)
+                    Button { isEditingMyProfile = true } label: {
+                        HStack(spacing: 12) {
+                            MoilAvatar(colorId: me.colorId, imagePath: me.imagePath, size: 34)
+                            Text(me.nickname).font(MoilTypography.semibold(15))
+                            Spacer()
+                            Text("수정")
+                                .font(MoilTypography.semibold(13))
+                                .foregroundStyle(MoilColor.primary)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12))
+                                .foregroundStyle(MoilColor.groupDetailTextSecondary)
+                        }
+                        .padding(.horizontal, 14)
+                        .frame(height: 64)
+                        .foregroundStyle(MoilColor.groupDetailTextPrimary)
+                        .background(MoilColor.groupDetailSurface)
+                        .clipShape(RoundedRectangle(cornerRadius: 18))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("이 그룹에서 기본 프로필을 쓸지 색을 쓸지 고릅니다")
+                }
 
                 Text("구성원")
                     .font(MoilTypography.semibold(12))
@@ -108,6 +138,19 @@ struct GroupDetailView: View {
         .task(id: groupID) {
             await loadDetail()
         }
+        .sheet(isPresented: $isEditingMyProfile, onDismiss: {
+            // 저장하면 스토어의 구성원 목록이 새로 바뀌므로 그 값으로 다시 그립니다.
+            if let groupID { members = groupStore.members(for: groupID) }
+        }) {
+            if let groupID, let me {
+                EditMemberProfileView(
+                    target: .group(groupID),
+                    currentNickname: me.nickname,
+                    currentColorId: me.colorId,
+                    currentImagePath: me.imagePath
+                )
+            }
+        }
         .confirmationDialog("\(groupName) 그룹을 나갈까요?", isPresented: $isLeavingGroup, titleVisibility: .visible) {
             Button("그룹 나가기", role: .destructive) {
                 Task { await leaveGroup() }
@@ -130,7 +173,7 @@ struct GroupDetailView: View {
         VStack(spacing: 0) {
             ForEach(members.indices, id: \.self) { index in
                 HStack(spacing: 12) {
-                    MoilAvatar(colorId: members[index].colorId, imagePath: nil, size: 34)
+                    MoilAvatar(colorId: members[index].colorId, imagePath: members[index].imagePath, size: 34)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(members[index].nickname).font(MoilTypography.semibold(15))
                         Text(roleTitle(members[index].role))

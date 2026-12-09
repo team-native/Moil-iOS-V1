@@ -126,17 +126,18 @@ final class MoilProfileDraft: ObservableObject {
         currentImagePath = imagePath?.nilIfEmpty
     }
 
-    /// 지금 고른 값이 현재 프로필과 같은지 봅니다. 사진을 못 쓰는 화면에서는 색만 비교합니다.
-    func isCurrentSelected(includingPhoto: Bool) -> Bool {
-        guard let currentColorId, localImage == nil, colorId == currentColorId else { return false }
-        return includingPhoto ? imagePath == currentImagePath : imagePath == nil
+    /// 지금 고른 값이 맨 앞 칸(현재/기본 프로필)과 같은지 봅니다. 사진이면 사진으로, 색이면 색으로 비교합니다.
+    var isCurrentSelected: Bool {
+        guard let currentColorId, localImage == nil else { return false }
+        if let currentImagePath { return imagePath == currentImagePath }
+        return imagePath == nil && colorId == currentColorId
     }
 
-    func selectCurrent(includingPhoto: Bool) {
+    func selectCurrent() {
         guard let currentColorId else { return }
         userTouched = true
         colorId = currentColorId
-        imagePath = includingPhoto ? currentImagePath : nil
+        imagePath = currentImagePath
         localImage = nil
         pickerItem = nil
     }
@@ -222,16 +223,17 @@ private extension String {
 struct ProfilePickerSection: View {
     @ObservedObject var draft: MoilProfileDraft
     var previewSize: CGFloat = 84
-    /// 그룹 안 프로필은 색으로만 표시하므로 그룹 화면에서는 사진 선택을 숨깁니다.
+    /// 계정 기본 프로필 화면에서만 사진을 고릅니다. 그룹 화면은 맨 앞 칸의 "기본 프로필"(사진 포함)
+    /// 또는 색 중에서만 고르고, 기본 프로필 자체는 프로필 탭에서 바꿉니다.
     var allowsPhoto = true
     /// 미리보기와 프로필 목록 사이에 넣을 입력칸(이름 등)입니다.
     var nameField: AnyView? = nil
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 6)
 
-    /// 현재 프로필이 사진이 아닌 색이면 맨 앞 "현재" 칸과 겹치므로 색 목록에서는 뺍니다.
+    /// 맨 앞 칸이 사진이 아닌 색이면 같은 색이 겹치므로 색 목록에서는 뺍니다.
     private var hiddenCurrentId: String? {
-        guard let id = draft.currentColorId, !allowsPhoto || draft.currentImagePath == nil else { return nil }
+        guard let id = draft.currentColorId, draft.currentImagePath == nil else { return nil }
         return id
     }
 
@@ -251,7 +253,7 @@ struct ProfilePickerSection: View {
                     if allowsPhoto {
                         photoControls
                     } else {
-                        Text("프로필 색")
+                        Text(draft.isCurrentSelected ? "기본 프로필" : "색 프로필")
                             .font(MoilTypography.bold(16))
                             .foregroundStyle(MoilColor.textPrimary)
                     }
@@ -262,24 +264,33 @@ struct ProfilePickerSection: View {
                 nameField.padding(.top, 24)
             }
 
-            Text(allowsPhoto ? "기본 프로필 선택" : "색 선택")
+            Text(allowsPhoto ? "기본 프로필 선택" : "프로필 선택")
                 .font(MoilTypography.semibold(12))
                 .foregroundStyle(MoilColor.textTertiary)
                 .padding(.top, 28)
                 .padding(.bottom, 14)
 
-            let isCurrentSelected = draft.isCurrentSelected(includingPhoto: allowsPhoto)
+            // 새 사진을 고르면 맨 앞 칸에 그 사진을 바로 보여주고 선택된 상태로 둡니다.
+            let showsPickedPhoto = allowsPhoto && draft.hasPhoto && !draft.isCurrentSelected
+            let isCurrentSelected = draft.isCurrentSelected || showsPickedPhoto
             let selectedDefaultId = draft.hasPhoto || isCurrentSelected ? nil : draft.colorId
             LazyVGrid(columns: columns, spacing: 14) {
-                if let currentId = draft.currentColorId {
+                if draft.currentColorId != nil || showsPickedPhoto {
                     Button {
-                        withAnimation(MoilMotion.standard) { draft.selectCurrent(includingPhoto: allowsPhoto) }
+                        guard !showsPickedPhoto else { return }
+                        withAnimation(MoilMotion.standard) { draft.selectCurrent() }
                     } label: {
-                        MoilAvatar(color: MoilAvatarColor.color(for: currentId), size: 40, imagePath: draft.currentImagePath)
+                        Group {
+                            if showsPickedPhoto {
+                                MoilAvatar(color: draft.color, size: 40, imagePath: draft.imagePath, image: draft.localImage)
+                            } else {
+                                MoilAvatar(color: MoilAvatarColor.color(for: draft.currentColorId), size: 40, imagePath: draft.currentImagePath)
+                            }
+                        }
                             .padding(4)
                             .overlay { Circle().strokeBorder(MoilColor.textPrimary, lineWidth: isCurrentSelected ? 2 : 0) }
                             .overlay(alignment: .bottom) {
-                                Text("현재")
+                                Text(allowsPhoto ? "현재" : "기본")
                                     .font(MoilTypography.bold(9))
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 5)
@@ -291,7 +302,7 @@ struct ProfilePickerSection: View {
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("지금 쓰는 프로필")
+                    .accessibilityLabel(allowsPhoto ? "지금 쓰는 프로필" : "기본 프로필 사용")
                     .accessibilityAddTraits(isCurrentSelected ? .isSelected : [])
                 }
                 ForEach(defaultIds, id: \.self) { id in

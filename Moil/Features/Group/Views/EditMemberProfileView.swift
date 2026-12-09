@@ -1,8 +1,8 @@
 import PhotosUI
 import SwiftUI
 
-/// 그룹 안의 참여 프로필, 또는 계정 기본 프로필의 이름/사진/기본 프로필을 수정하는 화면입니다.
-/// 사진·기본 프로필 선택은 그룹 만들기/참여 화면과 같은 `ProfilePickerSection`을 씁니다.
+/// 계정 기본 프로필(이름·사진·색) 또는 그룹 안 내 프로필을 수정하는 화면입니다.
+/// 그룹 프로필은 "기본 프로필 그대로 쓰기"와 "색 고르기" 중 하나만 고르고, 기본 프로필 자체는 프로필 탭에서 바꿉니다.
 struct EditMemberProfileView: View {
     enum Target {
         /// 특정 그룹에서만 쓰는 참여 프로필
@@ -28,11 +28,8 @@ struct EditMemberProfileView: View {
         self.target = target
         _nickname = State(initialValue: currentNickname)
         initialNickname = currentNickname.trimmingCharacters(in: .whitespacesAndNewlines)
-        // 그룹 안 프로필은 색만 쓰므로 그룹 프로필을 고칠 때는 사진을 불러오지 않습니다.
-        let isGroup: Bool
-        if case .group = target { isGroup = true } else { isGroup = false }
-        _draft = StateObject(wrappedValue: MoilProfileDraft(colorId: currentColorId, imagePath: isGroup ? nil : currentImagePath))
-        initialImagePath = isGroup ? nil : currentImagePath?.nilIfEmptyProfileValue
+        _draft = StateObject(wrappedValue: MoilProfileDraft(colorId: currentColorId, imagePath: currentImagePath))
+        initialImagePath = currentImagePath?.nilIfEmptyProfileValue
         initialColorId = currentColorId?.uppercased().nilIfEmptyProfileValue
     }
 
@@ -85,9 +82,10 @@ struct EditMemberProfileView: View {
         }
         .moilSheetBackground()
         .task {
-            // 그룹 프로필은 기본 프로필과 같은 색이므로, "현재" 칸에는 기본 프로필 모습(사진이면 사진)을 보여줍니다.
-            guard !isAccount, let profile = sessionStore.accountProfile,
-                  profile.defaultColorId?.uppercased() == draft.currentColorId else { return }
+            // 그룹 프로필 화면의 맨 앞 칸은 "기본 프로필"(사진이면 사진)입니다.
+            guard !isAccount else { return }
+            await sessionStore.loadAccountProfile()
+            guard let profile = sessionStore.accountProfile else { return }
             draft.setCurrent(colorId: profile.defaultColorId, imagePath: profile.defaultImagePath)
         }
         .onChange(of: draft.pickerItem) { _, item in
@@ -142,20 +140,26 @@ struct EditMemberProfileView: View {
                         groupId: groupId,
                         nickname: trimmedNickname,
                         colorId: draft.requestColorId,
-                        imagePath: nil,
+                        imagePath: draft.requestImagePath,
                         using: sessionStore.service()
                     )
-                    // 그룹 프로필과 기본 프로필, 다른 그룹 프로필을 모두 같은 색으로 맞춥니다.
-                    await sessionStore.syncDefaultProfileColor(draft.requestColorId)
-                    await groupStore.syncMyProfileColor(draft.requestColorId, except: groupId, using: sessionStore.service())
                 case .account:
+                    let previous = sessionStore.accountProfile
                     try await sessionStore.updateDefaultProfile(
                         name: trimmedNickname,
                         colorId: draft.requestColorId,
                         imagePath: draft.requestImagePath
                     )
-                    // 모든 그룹 프로필을 같은 이름·색으로 맞춥니다. 사진이면 서버가 정한 대표색을 씁니다.
-                    await groupStore.syncMyProfileColor(sessionStore.accountProfile?.defaultColorId, nickname: trimmedNickname, using: sessionStore.service())
+                    // "기본 프로필"을 쓰고 있던 그룹들만 새 기본 프로필로 바꿉니다. 색을 따로 고른 그룹은 그대로 둡니다.
+                    if let previous {
+                        await groupStore.syncGroupsUsingDefaultProfile(
+                            previous: previous,
+                            colorId: draft.requestColorId,
+                            imagePath: draft.requestImagePath,
+                            name: trimmedNickname,
+                            using: sessionStore.service()
+                        )
+                    }
                 }
                 dismiss()
             } catch {
