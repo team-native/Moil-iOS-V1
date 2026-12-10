@@ -188,7 +188,10 @@ struct AuthFlowView: View {
             sessionStore.clear()
             groupStore.reset()
             eventStore.reset()
-            route = .login
+            // 로그아웃은 전환 애니메이션 없이 바로 로그인 화면으로 바꿉니다.
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { route = .login }
         }
     }
 }
@@ -232,6 +235,8 @@ private struct LoginView: View {
     }
 
     @State private var shakeCount: CGFloat = 0
+    /// 키보드가 떠 있는 동안에는 회원가입 문구를 숨겨 로그인 버튼만 키보드 위에 남깁니다.
+    @State private var isKeyboardVisible = false
 
     private func clearErrors() {
         guard credentialError != nil || socialLoginError != nil else { return }
@@ -314,11 +319,13 @@ private struct LoginView: View {
                                 .animation(MoilMotion.standard, value: socialLoginError)
                         }
                         .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .center)
+                        // 입력칸 그림자 좌우가 잘리지 않도록 스크롤 영역은 화면 끝까지 넓히고 내용에만 여백을 둡니다.
+                        // (예전에는 잘림을 막으려 스크롤 잘림을 꺼서, 키보드가 뜨면 소셜 로그인 줄이 로그인 버튼 위로 넘쳐 보였습니다.)
+                        .padding(.horizontal, 24)
                     }
+                    .padding(.horizontal, -24)
                     .scrollBounceBehavior(.basedOnSize)
                     .scrollIndicators(.hidden)
-                    // 스크롤 영역 폭이 입력칸 폭과 같아 그림자 좌우가 잘려 보였습니다.
-                    .scrollClipDisabled()
                     // 스크롤 영역이 화면 대부분을 덮으므로, 스크롤로도 키보드를 내릴 수 있게 합니다.
                     .scrollDismissesKeyboard(.immediately)
                 }
@@ -326,6 +333,7 @@ private struct LoginView: View {
                 VStack(spacing: 14) {
                         MoilPrimaryButton(title: "로그인", isEnabled: canSubmit, isLoading: isSubmitting, action: submit)
 
+                        if !isKeyboardVisible {
                         Button {
                             showingSignUp = true
                         } label: {
@@ -336,6 +344,7 @@ private struct LoginView: View {
                                 .foregroundStyle(MoilColor.primary)
                         }
                         .font(MoilTypography.regular(14))
+                        }
                 }
             }
             .safeAreaPadding(.top, 16)
@@ -343,6 +352,12 @@ private struct LoginView: View {
             .safeAreaPadding(.bottom, 12)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            isKeyboardVisible = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            isKeyboardVisible = false
+        }
 }
 }
 
