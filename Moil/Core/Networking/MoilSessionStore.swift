@@ -13,8 +13,12 @@ final class MoilSessionStore: ObservableObject {
     private var refreshTask: Task<Bool, Never>?
 
     init() {
-        accessToken = UserDefaults.standard.string(forKey: accessTokenKey)
-        refreshToken = UserDefaults.standard.string(forKey: refreshTokenKey)
+        // 예전 버전은 토큰을 UserDefaults에 두었습니다. 처음 한 번 키체인으로 옮겨
+        // 이미 로그인해 둔 사용자가 다시 로그인하지 않도록 합니다.
+        MoilKeychain.migrateFromUserDefaults(accessTokenKey)
+        MoilKeychain.migrateFromUserDefaults(refreshTokenKey)
+        accessToken = MoilKeychain.string(for: accessTokenKey)
+        refreshToken = MoilKeychain.string(for: refreshTokenKey)
     }
 
     var isAuthenticated: Bool { accessToken?.isEmpty == false }
@@ -40,12 +44,8 @@ final class MoilSessionStore: ObservableObject {
             : refreshToken
         accessToken = tokens.accessToken
         refreshToken = retainedRefreshToken
-        UserDefaults.standard.set(tokens.accessToken, forKey: accessTokenKey)
-        if let retainedRefreshToken {
-            UserDefaults.standard.set(retainedRefreshToken, forKey: refreshTokenKey)
-        } else {
-            UserDefaults.standard.removeObject(forKey: refreshTokenKey)
-        }
+        MoilKeychain.set(tokens.accessToken, for: accessTokenKey)
+        MoilKeychain.set(retainedRefreshToken, for: refreshTokenKey)
     }
 
     func refreshSession() async -> Bool {
@@ -87,8 +87,8 @@ final class MoilSessionStore: ObservableObject {
               tokens.previousRefreshToken == current else { return false }
         accessToken = tokens.accessToken
         refreshToken = tokens.refreshToken
-        UserDefaults.standard.set(tokens.accessToken, forKey: accessTokenKey)
-        UserDefaults.standard.set(tokens.refreshToken, forKey: refreshTokenKey)
+        MoilKeychain.set(tokens.accessToken, for: accessTokenKey)
+        MoilKeychain.set(tokens.refreshToken, for: refreshTokenKey)
         return true
     }
 
@@ -105,7 +105,7 @@ final class MoilSessionStore: ObservableObject {
         accessToken = nil
         refreshToken = nil
         accountProfile = nil
-        UserDefaults.standard.removeObject(forKey: accessTokenKey)
-        UserDefaults.standard.removeObject(forKey: refreshTokenKey)
+        MoilKeychain.remove(accessTokenKey)
+        MoilKeychain.remove(refreshTokenKey)
     }
 }
