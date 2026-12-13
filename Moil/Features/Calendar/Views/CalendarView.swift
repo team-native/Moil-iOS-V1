@@ -332,12 +332,11 @@ struct CalendarView: View {
                 avatarColors: avatarColors(for: event),
                 onSetAttendance: { await setAttendance(for: event, attending: $0) },
                 onLoadAttendees: { await attendeeColors(for: event) }
-            ) { title in
-                updateEvent(event, title: title)
+            ) { edit in
+                updateEvent(event, edit: edit)
             } onDelete: {
                 deleteEvent(event)
             }
-            .presentationDetents([.height(520)])
             .presentationDragIndicator(.visible)
         }
         .fullScreenCover(isPresented: $isMemberViewPresented) { MemberView(showsTabBar: false) }
@@ -410,6 +409,20 @@ struct CalendarView: View {
         .task(id: groupStore.selectedGroupId ?? "") {
             await loadMemberProfiles()
         }
+        // 다른 구성원이 일정을 바꿔도 화면을 나갔다 오지 않고 반영되도록, 앱이 켜져 있는 동안
+        // 보고 있는 달을 주기적으로 다시 불러옵니다.
+        .task(id: "\(groupStore.selectedGroupId ?? "")-\(monthRequestValue(for: displayedMonth))-\(scenePhase == .active)") {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(15))
+                guard !Task.isCancelled else { return }
+                await refreshVisibleMonth()
+            }
+        }
+        // 앱이 켜져 있을 때 일정 알림이 오면 바로 다시 불러옵니다.
+        .onReceive(NotificationCenter.default.publisher(for: .moilRemoteDataChanged)) { _ in
+            Task { await refreshVisibleMonth() }
+        }
         // 다른 탭에 다녀오면 이 화면이 새로 만들어져 오늘로 시작하지만, 앱을 나갔다 오면 화면이
         // 그대로 남아 있어 전에 보던 날짜에 머물렀습니다. 다시 활성화될 때 오늘로 돌려놓습니다.
         .onChange(of: scenePhase) { _, newPhase in
@@ -419,6 +432,7 @@ struct CalendarView: View {
             case .active where didEnterBackground:
                 didEnterBackground = false
                 returnToToday()
+                Task { await refreshVisibleMonth() }
             default:
                 break
             }
@@ -469,6 +483,12 @@ struct CalendarView: View {
     private var scheduleDraftDate: Date {
         let first = firstDay(of: scheduleDraftMonth)
         return calendar.date(bySetting: .day, value: scheduleDraftDay, of: first) ?? first
+    }
+
+    /// 주기 갱신·알림 갱신용입니다. 실패해도 오류 창을 띄우지 않고 다음 갱신을 기다립니다.
+    private func refreshVisibleMonth() async {
+        guard let groupId = groupStore.selectedGroupId else { return }
+        try? await eventStore.load(groupId: groupId, month: monthRequestValue(for: displayedMonth), using: sessionStore.service())
     }
 
     private func loadEvents(for month: Date) async {
@@ -530,18 +550,21 @@ struct CalendarView: View {
         }
     }
 
-    private func updateEvent(_ event: CalendarEvent, title: String) {
+    private func updateEvent(_ event: CalendarEvent, edit: EventEdit) {
         guard let groupId = groupStore.selectedGroupId else { return }
         let currentUserIDs = groupStore.members(for: groupId).filter(\.isMe).compactMap { Int($0.id) }
         let sharedMemberIDs = event.memberIDs.isEmpty ? currentUserIDs : event.memberIDs
-        let startDate = "\(event.date) \(event.isAllDay ? "00:00" : event.startTime ?? "09:00")"
-        let endDate = event.isAllDay
-            ? "\(MoilCalendarDate.nextDayString(from: event.date) ?? event.date) 00:00"
-            : "\(event.date) \(event.endTime ?? "10:00")"
+        let startDay = MoilCalendarDate.string(from: edit.startDate)
+        let endDay = MoilCalendarDate.string(from: max(edit.endDate, edit.startDate))
+        let startDate = "\(startDay) \(edit.isAllDay ? "00:00" : edit.startTime)"
+        // 종일 일정은 마지막 날 다음 날 자정을 종료로 저장합니다(만들 때와 같은 규칙).
+        let endDate = edit.isAllDay
+            ? "\(MoilCalendarDate.nextDayString(from: endDay) ?? endDay) 00:00"
+            : "\(endDay) \(edit.endTime)"
         Task {
             do {
                 let request = UpdateEventRequest(
-                    title: title,
+                    title: edit.title,
                     startDate: startDate,
                     endDate: endDate,
                     location: event.location,
@@ -549,7 +572,12 @@ struct CalendarView: View {
                     sharedMemberIds: sharedMemberIDs
                 )
                 try await sessionStore.service().updateEvent(id: event.id, request: request)
-                await loadEvents(for: MoilCalendarDate.date(from: event.date) ?? displayedMonth)
+                // 날짜를 다른 달로 옮겼을 수 있으니 원래 달과 새 달을 모두 다시 불러옵니다.
+                let oldMonth = MoilCalendarDate.date(from: event.date) ?? displayedMonth
+                await loadEvents(for: oldMonth)
+                if !Calendar.current.isDate(oldMonth, equalTo: edit.startDate, toGranularity: .month) {
+                    await loadEvents(for: edit.startDate)
+                }
             } catch { serverError = error.localizedDescription }
         }
     }
@@ -1702,10 +1730,19 @@ private struct EventEditorView: View {
     let onSetAttendance: (Bool) async -> Bool
     /// 참석을 누른 멤버들의 프로필 색을 불러옵니다. 실패하면 nil입니다.
     let onLoadAttendees: () async -> [Color]?
-    let onSave: (String) -> Void
+    let onSave: (EventEdit) -> Void
     let onDelete: () -> Void
     @State private var title: String
     @State private var isEditing = false
+    @State private var editIsAllDay: Bool
+    @State private var editStartDate: Date
+    @State private var editEndDate: Date
+    @State private var editStartTime: Date
+    @State private var editEndTime: Date
+    /// 수정 모드에서는 날짜·시간 입력이 늘어나 시트를 키웁니다.
+    @State private var detent: PresentationDetent = EventEditorView.viewDetent
+    private static let viewDetent = PresentationDetent.height(520)
+    private static let editDetent = PresentationDetent.height(660)
     @State private var isAttending: Bool
     @State private var attendingCount: Int
     @State private var isSubmittingAttendance = false
@@ -1717,7 +1754,7 @@ private struct EventEditorView: View {
         avatarColors: [Color],
         onSetAttendance: @escaping (Bool) async -> Bool,
         onLoadAttendees: @escaping () async -> [Color]?,
-        onSave: @escaping (String) -> Void,
+        onSave: @escaping (EventEdit) -> Void,
         onDelete: @escaping () -> Void
     ) {
         self.event = event
@@ -1727,6 +1764,12 @@ private struct EventEditorView: View {
         self.onSave = onSave
         self.onDelete = onDelete
         _title = State(initialValue: event.title)
+        let start = MoilCalendarDate.date(from: event.date) ?? .now
+        _editIsAllDay = State(initialValue: event.isAllDay)
+        _editStartDate = State(initialValue: start)
+        _editEndDate = State(initialValue: MoilCalendarDate.date(from: event.endDate) ?? start)
+        _editStartTime = State(initialValue: EventEdit.time(from: event.startTime ?? "09:00"))
+        _editEndTime = State(initialValue: EventEdit.time(from: event.endTime ?? "10:00"))
         _isAttending = State(initialValue: event.isAttending)
         _attendingCount = State(initialValue: event.attendingCount)
     }
@@ -1763,6 +1806,57 @@ private struct EventEditorView: View {
         title.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// 시작이 끝보다 늦으면 저장할 수 없습니다(같은 날이면 시간까지 비교).
+    private var isEditRangeValid: Bool {
+        let calendar = Calendar.current
+        let startDay = calendar.startOfDay(for: editStartDate)
+        let endDay = calendar.startOfDay(for: editEndDate)
+        if endDay < startDay { return false }
+        if editIsAllDay || endDay > startDay { return true }
+        return EventEdit.string(from: editEndTime) > EventEdit.string(from: editStartTime)
+    }
+
+    private var editForm: some View {
+        VStack(spacing: 0) {
+            Toggle("하루 종일", isOn: $editIsAllDay)
+                .font(MoilTypography.regular(15))
+                .tint(MoilColor.primary)
+                .padding(.vertical, 8)
+            Divider()
+            editDateRow("시작", date: $editStartDate, time: $editStartTime)
+            Divider()
+            editDateRow("종료", date: $editEndDate, time: $editEndTime)
+            if !isEditRangeValid {
+                Text("종료가 시작보다 빠를 수 없어요.")
+                    .font(MoilTypography.regular(12))
+                    .foregroundStyle(MoilColor.error)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 6)
+            }
+        }
+        .onChange(of: editStartDate) { _, newValue in
+            // 시작 날짜를 종료 뒤로 옮기면 종료도 같이 따라가게 합니다.
+            if Calendar.current.startOfDay(for: editEndDate) < Calendar.current.startOfDay(for: newValue) {
+                editEndDate = newValue
+            }
+        }
+    }
+
+    private func editDateRow(_ label: String, date: Binding<Date>, time: Binding<Date>) -> some View {
+        HStack(spacing: 8) {
+            Text(label).font(MoilTypography.regular(15))
+            Spacer()
+            DatePicker(label, selection: date, displayedComponents: .date)
+                .labelsHidden()
+            if !editIsAllDay {
+                DatePicker(label, selection: time, displayedComponents: .hourAndMinute)
+                    .labelsHidden()
+            }
+        }
+        .environment(\.locale, Locale(identifier: "ko_KR"))
+        .padding(.vertical, 6)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
@@ -1793,7 +1887,12 @@ private struct EventEditorView: View {
                     .padding(.bottom, 20)
             }
 
-            DetailRow(icon: "calendar", title: formattedDate, value: event.isAllDay ? "하루 종일" : timeTitle)
+            if isEditing {
+                editForm
+                    .padding(.bottom, 8)
+            } else {
+                DetailRow(icon: "calendar", title: formattedDate, value: event.isAllDay ? "하루 종일" : timeTitle)
+            }
             DetailRow(icon: "location", title: event.location ?? "위치 없음", value: event.location == nil ? nil : "지도")
             HStack(spacing: 10) {
                 Image(systemName: "person.2")
@@ -1839,10 +1938,24 @@ private struct EventEditorView: View {
             Spacer(minLength: 16)
             HStack(spacing: 12) {
                 Button(isEditing ? "저장" : "수정") {
-                    if isEditing { onSave(trimmedTitle); dismiss() }
-                    else { isEditing = true }
+                    if isEditing {
+                        onSave(EventEdit(
+                            title: trimmedTitle,
+                            isAllDay: editIsAllDay,
+                            startDate: editStartDate,
+                            endDate: editEndDate,
+                            startTime: EventEdit.string(from: editStartTime),
+                            endTime: EventEdit.string(from: editEndTime)
+                        ))
+                        dismiss()
+                    } else {
+                        withAnimation(MoilMotion.standard) {
+                            isEditing = true
+                            detent = Self.editDetent
+                        }
+                    }
                 }
-                .disabled(isEditing && trimmedTitle.isEmpty)
+                .disabled(isEditing && (trimmedTitle.isEmpty || !isEditRangeValid))
                 .frame(maxWidth: .infinity).frame(height: 48)
                 .background(MoilColor.textPrimary.opacity(0.07)).clipShape(RoundedRectangle(cornerRadius: 12))
                 .buttonStyle(MoilPressableStyle(scale: 0.98))
@@ -1862,11 +1975,39 @@ private struct EventEditorView: View {
         .foregroundStyle(MoilColor.textPrimary)
         .padding(24)
         .moilSheetBackground()
+        .presentationDetents(isEditing ? [Self.editDetent] : [Self.viewDetent], selection: $detent)
         .task { await reloadAttendees() }
     }
 
-    private var formattedDate: String { event.date.replacingOccurrences(of: "-", with: ".") }
+    private var formattedDate: String {
+        let start = event.date.replacingOccurrences(of: "-", with: ".")
+        guard event.endDate != event.date else { return start }
+        return "\(start) – \(event.endDate.replacingOccurrences(of: "-", with: "."))"
+    }
     private var timeTitle: String { "\(event.startTime ?? "09:00") – \(event.endTime ?? "10:00")" }
+}
+
+/// 일정 수정 화면에서 고친 값입니다. 시간은 서버 형식(`HH:mm`)으로 둡니다.
+private struct EventEdit {
+    let title: String
+    let isAllDay: Bool
+    let startDate: Date
+    let endDate: Date
+    let startTime: String
+    let endTime: String
+
+    private static let formatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
+
+    static func string(from time: Date) -> String { formatter.string(from: time) }
+
+    static func time(from value: String) -> Date {
+        formatter.date(from: String(value.prefix(5))) ?? .now
+    }
 }
 
 private struct DetailRow: View {

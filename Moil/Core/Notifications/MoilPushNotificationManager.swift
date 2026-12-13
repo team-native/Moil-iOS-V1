@@ -78,7 +78,11 @@ extension MoilPushNotificationManager: UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.banner, .badge, .sound]
+        // 앱을 보고 있을 때 알림이 오면 화면의 일정을 바로 다시 불러오게 알립니다.
+        await MainActor.run {
+            NotificationCenter.default.post(name: .moilRemoteDataChanged, object: nil)
+        }
+        return [.banner, .badge, .sound]
     }
 
     nonisolated func userNotificationCenter(
@@ -99,4 +103,9 @@ extension MoilPushNotificationManager: UNUserNotificationCenterDelegate {
             self.tappedGroupId = groupId
         }
     }
+}
+
+extension Notification.Name {
+    /// 서버 데이터가 바뀌었다는 알림(푸시 수신 등). 받는 화면은 보고 있는 데이터를 다시 불러옵니다.
+    static let moilRemoteDataChanged = Notification.Name("moilRemoteDataChanged")
 }
