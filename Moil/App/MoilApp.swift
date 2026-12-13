@@ -45,7 +45,9 @@ struct MoilApp: App {
                 .environmentObject(groupStore)
                 .environmentObject(sessionStore)
                 .environmentObject(eventStore)
-                .onChange(of: sessionStore.isAuthenticated) { _, isAuthenticated in
+                // 이미 로그인된 상태로 앱을 켜면 값이 바뀌지 않아 알림 등록을 건너뛰었습니다.
+                // 처음 그릴 때도 한 번 실행해 매번 APNs 토큰을 받아 서버에 등록합니다.
+                .onChange(of: sessionStore.isAuthenticated, initial: true) { _, isAuthenticated in
                     guard isAuthenticated else { return }
                     MoilPushNotificationManager.shared.requestAuthorization()
                 }
