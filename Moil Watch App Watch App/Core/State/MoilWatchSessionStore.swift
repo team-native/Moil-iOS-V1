@@ -29,8 +29,13 @@ final class MoilWatchSessionStore: NSObject, ObservableObject {
 
     override init() {
         super.init()
-        accessToken = UserDefaults.standard.string(forKey: accessTokenKey)
-        refreshToken = UserDefaults.standard.string(forKey: refreshTokenKey)
+        // 예전 버전은 토큰을 UserDefaults에 두었습니다. 처음 한 번 키체인으로 옮겨
+        // 이미 받아 둔 세션이 끊기지 않게 합니다. groupId와 테마는 민감하지 않아 그대로 둡니다.
+        MoilKeychain.migrateFromUserDefaults(accessTokenKey)
+        MoilKeychain.migrateFromUserDefaults(refreshTokenKey)
+        MoilKeychain.migrateFromUserDefaults(lastPhoneRefreshTokenKey)
+        accessToken = MoilKeychain.string(for: accessTokenKey)
+        refreshToken = MoilKeychain.string(for: refreshTokenKey)
         groupId = UserDefaults.standard.string(forKey: groupIdKey)
         if UserDefaults.standard.object(forKey: isDarkModeKey) != nil {
             isDarkMode = UserDefaults.standard.bool(forKey: isDarkModeKey)
@@ -113,8 +118,8 @@ final class MoilWatchSessionStore: NSObject, ObservableObject {
     private func store(accessToken: String?, refreshToken: String?) {
         self.accessToken = accessToken
         self.refreshToken = refreshToken
-        UserDefaults.standard.set(accessToken, forKey: accessTokenKey)
-        UserDefaults.standard.set(refreshToken, forKey: refreshTokenKey)
+        MoilKeychain.set(accessToken, for: accessTokenKey)
+        MoilKeychain.set(refreshToken, for: refreshTokenKey)
     }
 
     fileprivate func applyFromPhone(accessToken: String?, refreshToken: String?, groupId: String?, isDarkMode: Bool?) {
@@ -122,7 +127,7 @@ final class MoilWatchSessionStore: NSObject, ObservableObject {
         print("[MoilWatchSync] 받음 - groupId: \(groupId ?? "nil"), isDarkMode: \(isDarkMode.map(String.init) ?? "nil")")
 #endif
         store(accessToken: accessToken, refreshToken: refreshToken)
-        UserDefaults.standard.set(refreshToken, forKey: lastPhoneRefreshTokenKey)
+        MoilKeychain.set(refreshToken, for: lastPhoneRefreshTokenKey)
         needsPhoneSession = false
         if let groupId {
             self.groupId = groupId
@@ -138,7 +143,7 @@ final class MoilWatchSessionStore: NSObject, ObservableObject {
     /// (그 사이 워치가 직접 재발급했다면 옛 토큰으로 되돌아가 401이 나기 때문입니다.)
     fileprivate func applyStoredPhoneContext(_ context: [String: Any]) {
         let refresh = context["refreshToken"] as? String
-        let isAlreadyApplied = refresh != nil && refresh == UserDefaults.standard.string(forKey: lastPhoneRefreshTokenKey)
+        let isAlreadyApplied = refresh != nil && refresh == MoilKeychain.string(for: lastPhoneRefreshTokenKey)
         if isAlreadyApplied, isAuthenticated {
             if let groupId = context["groupId"] as? String {
                 self.groupId = groupId
